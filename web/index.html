@@ -298,7 +298,7 @@ body.offline #usb-help{display:flex}
       </div>
       <div class="panel" data-panel="buttons">
         <div class="pad" id="map"></div>
-        <label class="check" id="pf-sinput-xbox-labels-row"><input type="checkbox" id="pf-sinput-xbox-labels"><span>Xbox button labels in Steam</span></label>
+        <label class="check" id="pf-sinput-xbox-labels-row"><input type="checkbox" id="pf-sinput-xbox-labels" onchange="stashProfile();renderMap(prof().mode)"><span>Xbox button labels in Steam</span></label>
         <div class="panel-foot">
           <button id="preset-reset" onclick="presetIdentity()">Reset to labels</button>
           <button id="preset-swap" onclick="presetSwapFace()">Swap A/B and X/Y</button>
@@ -879,6 +879,14 @@ const FACE_SHAPE=[{},{A:'big',B:'small',X:'kidneyV',Y:'kidneyH'}];
 // Who takes over when the profile in use is removed (as the firmware does).
 const FALLBACK=['Y','A','X','B','Up','Right','Down','Left'];
 function mapMode(){const P=prof();return {...S.modes[P.mode],map:P.map,default_map:TYPE().defaults[P.mode]}}
+function outputLabel(name,mode,index,xboxSinputLabels){
+  if(mode===5&&xboxSinputLabels){
+    const labels={1:'A',2:'B',3:'X',4:'Y',5:'LB',6:'RB',7:'LT',8:'RT',
+      9:'View',10:'Menu',11:'LS',12:'RS',13:'Xbox',21:'Share',22:'P3',23:'P1',24:'P4',25:'P2'};
+    return labels[index]??name;
+  }
+  return name;
+}
 function renderMap(mode){
   MAP_MODE=+mode;
   const M=mapMode(),m=$('map');
@@ -887,7 +895,7 @@ function renderMap(mode){
   // Decky options" (one already chosen still shows as chosen).
   const decky=(S.decky_outputs&&S.decky_outputs[M.family==='switch'?'switch':'gp'])||[];
   const deckyOn=$('decky-options').checked;
-  const opts=M.outputs.map((o,i)=>o===null?'':`<option value="${i}"${decky.includes(i)&&!deckyOn?' hidden':''}>${o}</option>`).join('');
+  const opts=M.outputs.map((o,i)=>o===null?'':`<option value="${i}"${decky.includes(i)&&!deckyOn?' hidden':''}>${outputLabel(o,MAP_MODE,i,!!prof().sinput_xbox_labels)}</option>`).join('');
   const cell=(n,lab,a)=>`<label${a?` style="--a:${a}"`:''}>${lab}<select data-map="${n}">${opts}</select></label>`;
   const grp=k=>{const [t,cells,lay]=PAD_GROUPS[k];
     return `<div class="grp g-${k}"><h4>${t}</h4><div class="${lay||''}">${cells.map(c=>cell(...c)).join('')}</div></div>`};

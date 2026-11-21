@@ -32,6 +32,30 @@ function Capture() {
   );
 }
 
+// Xbox One system buttons and Steam's four paddle positions.
+function XboxExtra({ idx }: { idx: number }) {
+  if (idx >= 22 && idx <= 25) {
+    const paddle = { 22: 3, 23: 1, 24: 4, 25: 2 }[idx as 22 | 23 | 24 | 25];
+    const angle = { 22: -45, 23: 45, 24: -135, 25: 135 }[idx as 22 | 23 | 24 | 25];
+    return (
+      <svg width={SIZE} height={SIZE} viewBox="0 0 30 30" aria-hidden="true">
+        <path d="M5 3H25V17A10 10 0 0 1 5 17Z" fill="#fff" transform={`rotate(${angle} 15 15)`} />
+        <text x="15" y="17" fill="#14181f" fontSize="9" fontWeight="700" textAnchor="middle" fontFamily="sans-serif">P{paddle}</text>
+      </svg>
+    );
+  }
+  return (
+    <svg width={SIZE} height={SIZE} viewBox="0 0 30 30" aria-hidden="true">
+      <circle cx="15" cy="15" r="12" fill="none" stroke="#fff" strokeWidth="2" />
+      <g fill="none" stroke="#fff" strokeWidth="1.7" strokeLinejoin="round">
+        {idx === 9 ? <><path d="M8 17V9H17" /><rect x="12" y="13" width="9" height="8" /></>
+          : idx === 10 ? <path d="M8 10H22M8 15H22M8 20H22" />
+          : <><path d="M8 16V21H22V16M15 18V8M11 12L15 8L19 12" /></>}
+      </g>
+    </svg>
+  );
+}
+
 function None() {
   return (
     <svg width={SIZE} height={SIZE} viewBox="0 0 30 30" aria-hidden="true">
@@ -72,12 +96,21 @@ export function OutputIcon({ mode, idx, xboxSinputLabels = false }: { mode: numb
     return <Text text="?" />;
   }
   if (mode === MODE_SINPUT) {
-    // Steam shows the second paddle pair and the extra button as GL, GR and C.
+    if (xboxSinputLabels) {
+      const xbox: Record<number, string> = {
+        1: "xbox_button_color_a", 2: "xbox_button_color_b", 3: "xbox_button_color_x", 4: "xbox_button_color_y",
+        5: "xbox_lb", 6: "xbox_rb", 7: "xbox_lt", 8: "xbox_rt",
+        11: "xbox_ls", 12: "xbox_rs", 13: "xbox_guide",
+      };
+      if (xbox[idx]) return <K name={xbox[idx]} />;
+      if (idx === 9 || idx === 10 || idx === 21 || (idx >= 22 && idx <= 25)) return <XboxExtra idx={idx} />;
+      if (idx >= 14 && idx <= 17) return <K name={"xbox_dpad_" + DIRS[idx - 14]} />;
+    }
     const names: Record<number, string> = {
-      1: xboxSinputLabels ? "xbox_button_color_a" : "switch_button_b",
-      2: xboxSinputLabels ? "xbox_button_color_b" : "switch_button_a",
-      3: xboxSinputLabels ? "xbox_button_color_x" : "switch_button_y",
-      4: xboxSinputLabels ? "xbox_button_color_y" : "switch_button_x",
+      1: "switch_button_b",
+      2: "switch_button_a",
+      3: "switch_button_y",
+      4: "switch_button_x",
       5: "switch_button_l", 6: "switch_button_r", 7: "switch_button_zl", 8: "switch_button_zr",
       9: "switch_button_minus", 10: "switch_button_plus", 11: "switch_stick_l_press", 12: "switch_stick_r_press",
       13: "switch_button_home",

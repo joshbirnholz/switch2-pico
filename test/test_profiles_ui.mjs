@@ -116,6 +116,22 @@ assert(!(await page.locator('#pf-sinput-xbox-labels').isChecked()));
 await page.locator('#pf-sinput-xbox-labels').check();
 await page.evaluate(()=>save());
 assert(/x1,Imported/.test(await page.evaluate(()=>savedBody)));
+// Changing the style refreshes every output label without changing mappings.
+await page.evaluate(()=>{
+  S.modes[5].outputs=Array.from({length:30},(_,i)=>'Nintendo '+i);
+  prof().map[0]=7;renderProfile();
+});
+const labels={1:'A',2:'B',3:'X',4:'Y',5:'LB',6:'RB',7:'LT',8:'RT',
+  9:'View',10:'Menu',11:'LS',12:'RS',13:'Xbox',21:'Share',22:'P3',23:'P1',24:'P4',25:'P2'};
+for(const [idx,label] of Object.entries(labels)){
+  assert.equal(await page.locator(`[data-map="A"] option[value="${idx}"]`).textContent(),label);
+}
+await page.locator('#pf-sinput-xbox-labels').uncheck();
+assert.equal(await page.locator('[data-map="A"] option[value="7"]').textContent(),'Nintendo 7');
+assert.equal(await page.locator('[data-map="A"]').inputValue(),'7');
+await page.locator('#pf-sinput-xbox-labels').check();
+assert.equal(await page.locator('[data-map="A"] option[value="7"]').textContent(),'LT');
+assert.equal(await page.locator('[data-map="A"]').inputValue(),'7');
 // The complete 40-profile library, including percent-encoded names, fits the
 // transport limit. This catches accidental regressions to the old 8 KiB cap.
 await page.evaluate(()=>{

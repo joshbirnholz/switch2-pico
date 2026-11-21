@@ -219,8 +219,13 @@ export function outputText(name: string): { title: string; desc: string } {
 }
 
 export function outputLabel(name: string, mode: number, index: number, xboxSinputLabels: boolean): string {
-  if (mode === MODE_SINPUT && xboxSinputLabels && index >= 1 && index <= 4) {
-    return ["A", "B", "X", "Y"][index - 1];
+  if (mode === MODE_SINPUT && xboxSinputLabels) {
+    const labels: Record<number, string> = {
+      1: "A", 2: "B", 3: "X", 4: "Y", 5: "LB", 6: "RB", 7: "LT", 8: "RT",
+      9: "View", 10: "Menu", 11: "LS", 12: "RS", 13: "Xbox", 21: "Share",
+      22: "P3", 23: "P1", 24: "P4", 25: "P2",
+    };
+    return labels[index] ?? name;
   }
   return name;
 }
