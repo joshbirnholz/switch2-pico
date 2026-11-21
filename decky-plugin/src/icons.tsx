@@ -32,26 +32,17 @@ function Capture() {
   );
 }
 
-// Xbox One system buttons and Steam's four paddle positions.
-function XboxExtra({ idx }: { idx: number }) {
-  if (idx >= 22 && idx <= 25) {
-    const paddle = { 22: 3, 23: 1, 24: 4, 25: 2 }[idx as 22 | 23 | 24 | 25];
-    const angle = { 22: -45, 23: 45, 24: -135, 25: 135 }[idx as 22 | 23 | 24 | 25];
-    return (
-      <svg width={SIZE} height={SIZE} viewBox="0 0 30 30" aria-hidden="true">
-        <path d="M5 3H25V17A10 10 0 0 1 5 17Z" fill="#fff" transform={`rotate(${angle} 15 15)`} />
-        <text x="15" y="17" fill="#14181f" fontSize="9" fontWeight="700" textAnchor="middle" fontFamily="sans-serif">P{paddle}</text>
-      </svg>
-    );
-  }
+// Paddle silhouettes traced from Steam's P1–P4 prompts: a square corner,
+// two diagonal edges, and a rounded end. Rotate only the outline.
+function Paddle({ idx }: { idx: number }) {
+  const { label, angle } = {
+    22: { label: "P3", angle: 0 }, 23: { label: "P1", angle: 90 },
+    24: { label: "P4", angle: -90 }, 25: { label: "P2", angle: 180 },
+  }[idx as 22 | 23 | 24 | 25];
   return (
     <svg width={SIZE} height={SIZE} viewBox="0 0 30 30" aria-hidden="true">
-      <circle cx="15" cy="15" r="12" fill="none" stroke="#fff" strokeWidth="2" />
-      <g fill="none" stroke="#fff" strokeWidth="1.7" strokeLinejoin="round">
-        {idx === 9 ? <><path d="M8 17V9H17" /><rect x="12" y="13" width="9" height="8" /></>
-          : idx === 10 ? <path d="M8 10H22M8 15H22M8 20H22" />
-          : <><path d="M8 16V21H22V16M15 18V8M11 12L15 8L19 12" /></>}
-      </g>
+      <path d="M12 3H27V18L21 24A10.6 10.6 0 0 1 6 9Z" fill="#fff" transform={`rotate(${angle} 15 15)`} />
+      <text x="15" y="19" fill="#14181f" fontSize="9" fontWeight="700" textAnchor="middle" fontFamily="sans-serif">{label}</text>
     </svg>
   );
 }
@@ -101,9 +92,10 @@ export function OutputIcon({ mode, idx, xboxSinputLabels = false }: { mode: numb
         1: "xbox_button_color_a", 2: "xbox_button_color_b", 3: "xbox_button_color_x", 4: "xbox_button_color_y",
         5: "xbox_lb", 6: "xbox_rb", 7: "xbox_lt", 8: "xbox_rt",
         11: "xbox_ls", 12: "xbox_rs", 13: "xbox_guide",
+        9: "xbox_button_view", 10: "xbox_button_menu", 21: "xbox_button_share",
       };
       if (xbox[idx]) return <K name={xbox[idx]} />;
-      if (idx === 9 || idx === 10 || idx === 21 || (idx >= 22 && idx <= 25)) return <XboxExtra idx={idx} />;
+      if (idx >= 22 && idx <= 25) return <Paddle idx={idx} />;
       if (idx >= 14 && idx <= 17) return <K name={"xbox_dpad_" + DIRS[idx - 14]} />;
     }
     const names: Record<number, string> = {

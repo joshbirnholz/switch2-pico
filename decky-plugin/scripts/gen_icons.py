@@ -23,6 +23,7 @@ ICONS = {
         "xbox_button_color_a", "xbox_button_color_b", "xbox_button_color_x", "xbox_button_color_y",
         "xbox_lb", "xbox_rb", "xbox_lt", "xbox_rt", "xbox_button_back", "xbox_button_start",
         "xbox_ls", "xbox_rs", "xbox_guide",
+        "xbox_button_view", "xbox_button_menu", "xbox_button_share",
         "xbox_dpad_up", "xbox_dpad_down", "xbox_dpad_left", "xbox_dpad_right",
     ],
     "PlayStation Series": [
