@@ -569,7 +569,7 @@ function Content() {
 // The motion (DSU / cemuhook) server: the connected controller's gyro for
 // emulators (main.py DsuServer).
 const MOTION_NAMES: Record<string, string> = {
-  sinput: "SInput", dualsense: "DualSense", switch_pro: "Switch Pro",
+  sinput: "SInput", dualsense: "DualSense", switch_pro: "Switch Pro", switch2_pro: "Switch 2 Pro",
 };
 function DsuSection(props: { prefs: Prefs; setPrefs(p: Prefs): void; runMode: number }) {
   const [ds, setDs] = useState<DsuStatus | null>(null);

@@ -924,12 +924,13 @@ static void test_profiles(void) {
     CHECK(pro->p[MODE_SLOT_X].usb_mode == USB_MODE_DUALSENSE && pro->p[MODE_SLOT_B].usb_mode == USB_MODE_XBOX360);
     CHECK(pro->p[MODE_SLOT_UP].usb_mode == USB_MODE_GC_ADAPTER && strcmp(pro->p[MODE_SLOT_UP].name, "GameCube adapter") == 0);
     CHECK(pro->p[MODE_SLOT_DOWN].usb_mode == USB_MODE_SINPUT && strcmp(pro->p[MODE_SLOT_DOWN].name, "SInput") == 0);
-    CHECK(!pro->p[MODE_SLOT_LEFT].used && !pro->p[MODE_SLOT_RIGHT].used);
+    CHECK(pro->p[MODE_SLOT_LEFT].usb_mode == USB_MODE_SWITCH2_PRO && strcmp(pro->p[MODE_SLOT_LEFT].name, "Switch 2 Pro") == 0);
+    CHECK(!pro->p[MODE_SLOT_RIGHT].used);
     CHECK(pro->active == MODE_SLOT_Y && gc->active == MODE_SLOT_UP);
     // The shortcut sees the buttons that have a profile.
     uint8_t slots[MODE_SLOT_COUNT];
     settings_profile_slots(&st, CTRL_PRO, slots);
-    CHECK(slots[MODE_SLOT_A] == MODE_SLOT_A + 1 && slots[MODE_SLOT_LEFT] == MODE_SLOT_EMPTY && mode_select_enabled(slots));
+    CHECK(slots[MODE_SLOT_A] == MODE_SLOT_A + 1 && slots[MODE_SLOT_RIGHT] == MODE_SLOT_EMPTY && mode_select_enabled(slots));
     // Per controller type: the GameCube controller's Xbox map has its triggers on L / R.
     CHECK(gc->p[MODE_SLOT_B].map[IN_L] == GP_L2 && pro->p[MODE_SLOT_B].map[IN_L] == GP_L1);
     // The profile in use gives the map, options and the boot mode.
@@ -1205,7 +1206,7 @@ static void test_joycon_profiles(void) {
     ctrl_profiles_t c;
     settings_default_profiles(CTRL_JOYCON_L, &c);
     CHECK(c.active == 0 && c.p[0].used && c.p[0].usb_mode == USB_MODE_SWITCH_PRO);
-    CHECK(c.p[1].usb_mode == USB_MODE_DUALSENSE_EDGE && c.p[4].usb_mode == USB_MODE_GC_ADAPTER && c.p[5].usb_mode == USB_MODE_SINPUT && !c.p[6].used);
+    CHECK(c.p[1].usb_mode == USB_MODE_DUALSENSE_EDGE && c.p[4].usb_mode == USB_MODE_GC_ADAPTER && c.p[5].usb_mode == USB_MODE_SINPUT && c.p[6].usb_mode == USB_MODE_SWITCH2_PRO && !c.p[7].used);
     CHECK(c.p[0].mouse_src == MOUSE_OFF && c.p[0].mouse_speed_pct == 100);
     settings_default_profiles(CTRL_JOYCON_PAIR, &c);
     CHECK(c.active == MODE_SLOT_Y && c.p[MODE_SLOT_A].used);

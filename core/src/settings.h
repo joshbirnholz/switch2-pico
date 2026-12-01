@@ -59,6 +59,7 @@ typedef enum {
     USB_MODE_XBOX360 = 3,         // wired Xbox 360 controller (XInput)
     USB_MODE_GC_ADAPTER = 4,      // Wii U / Switch GameCube controller adapter (WUP-028), port 1
     USB_MODE_SINPUT = 5,          // SInput (2E8A:10C6): paddles, Capture and an extra button for Steam Input
+    USB_MODE_SWITCH2_PRO = 6,     // wired Switch 2 Pro Controller (057E:2069): SDL / Steam, AnyController (PS5)
     USB_MODE_COUNT
 } usb_mode_t;
 
@@ -79,7 +80,7 @@ typedef enum {
     GP_MACRO_QAM,       // tap: Guide, then Guide + South (Steam quick access)
     GP_MACRO_SHOT,      // tap: Guide, then Guide + R1 (Steam screenshot)
     GP_DECKY_QAM,       // opens the Quick Access menu through the Decky plugin (SteamOS)
-    GP_MISC,            // an extra button of its own (SInput)
+    GP_MISC,            // an extra button of its own (SInput; C in Switch 2 Pro mode)
     GP_COUNT
 } gp_out_t;
 
@@ -440,11 +441,18 @@ static inline bool settings_mouse_interfaces(const profile_t *p, ctrl_type_t t) 
 static inline bool settings_boot_mouse(const settings_t *s) {
     return settings_mouse_interfaces(settings_active(s, settings_boot_ctrl(s)), settings_boot_ctrl(s));
 }
+// The USB modes with the Pro Controller 2's headphones (and mic): SInput (a
+// USB sound card of its own) and Switch 2 Pro (the real controller's USB
+// audio function).
+static inline bool settings_mode_has_headset_audio(uint8_t usb_mode) {
+    return usb_mode == USB_MODE_SINPUT || usb_mode == USB_MODE_SWITCH2_PRO;
+}
 // Whether the dongle starts with the headphones (and the mic): a Pro
-// Controller 2 in an SInput profile, with headphone audio left on. Only on
-// boards that have it (platform_has_headset_audio()).
+// Controller 2 in an SInput or Switch 2 Pro profile, with headphone audio
+// left on. Only on boards that have it (platform_has_headset_audio()).
 static inline bool settings_boot_audio(const settings_t *s) {
-    return !s->headset_audio_off && settings_boot_ctrl(s) == CTRL_PRO && settings_boot_usb_mode(s) == USB_MODE_SINPUT;
+    return !s->headset_audio_off && settings_boot_ctrl(s) == CTRL_PRO &&
+           settings_mode_has_headset_audio(settings_boot_usb_mode(s));
 }
 // Sticks, triggers and rumble of a controller type's active profile.
 typedef struct {

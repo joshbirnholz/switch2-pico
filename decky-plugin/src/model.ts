@@ -79,7 +79,7 @@ export const CTRL_PRO = 0, CTRL_GC = 1, CTRL_PAIR = 2, CTRL_JC_L = 3, CTRL_JC_R 
 export const isJoyCon = (t: number) => t >= CTRL_PAIR;
 
 // USB modes (usb_mode_t).
-export const MODE_SWITCH = 0, MODE_DS_EDGE = 1, MODE_DS = 2, MODE_X360 = 3, MODE_GC = 4, MODE_SINPUT = 5;
+export const MODE_SWITCH = 0, MODE_DS_EDGE = 1, MODE_DS = 2, MODE_X360 = 3, MODE_GC = 4, MODE_SINPUT = 5, MODE_SWITCH2 = 6;
 export const MODE_NAMES = [
   "Nintendo Switch Pro Controller",
   "DualSense Edge Wireless Controller",
@@ -87,16 +87,18 @@ export const MODE_NAMES = [
   "Xbox 360 Controller",
   "Nintendo GameCube Controller Adapter",
   "SInput Controller",
+  "Nintendo Switch 2 Pro Controller",
 ];
 // Names new profiles get (core/src/profiles.c).
-export const MODE_SHORT = ["Switch Pro", "DualSense Edge", "DualSense", "Xbox 360", "GameCube adapter", "SInput"];
+export const MODE_SHORT = ["Switch Pro", "DualSense Edge", "DualSense", "Xbox 360", "GameCube adapter", "SInput", "Switch 2 Pro"];
 export const STATUS_MODES: Record<string, number> = {
   switch_pro: MODE_SWITCH, dualsense_edge: MODE_DS_EDGE, dualsense: MODE_DS, xbox360: MODE_X360, gc_adapter: MODE_GC, sinput: MODE_SINPUT,
+  switch2_pro: MODE_SWITCH2,
 };
-// Headphone audio: a Pro Controller 2 in an SInput profile, on a board that
-// has it (Settings.headset_audio).
+// Headphone audio: a Pro Controller 2 in an SInput or Switch 2 Pro profile,
+// on a board that has it (Settings.headset_audio).
 export const headsetAudio = (S: Settings, t: number, mode: number) =>
-  !!S.headset_audio && t === CTRL_PRO && mode === MODE_SINPUT;
+  !!S.headset_audio && t === CTRL_PRO && (mode === MODE_SINPUT || mode === MODE_SWITCH2);
 export const headsetAudioOn = (S: Settings) => S.headset_audio_on !== 0;
 // Mouse Mode: emulated Xbox 360 and SInput controllers only.
 export const mouseMode = (mode: number) => mode === MODE_X360 || mode === MODE_SINPUT;
@@ -165,10 +167,10 @@ export function allButtons(t: number): Extra[] {
 }
 
 // Remapping from the controller (C + GL / GR, or SL / SR on a pair): the Pro
-// Controller and a pair, except in DualSense Edge and SInput modes (the host
-// remaps those).
+// Controller and a pair, except in DualSense Edge, SInput and Switch 2 Pro
+// modes (the host remaps those).
 export function quickRemap(t: number, mode: number): string | null {
-  if (mode === MODE_DS_EDGE || mode === MODE_SINPUT) return null;
+  if (mode === MODE_DS_EDGE || mode === MODE_SINPUT || mode === MODE_SWITCH2) return null;
   if (t === CTRL_PRO) return "GL/GR";
   if (t === CTRL_PAIR) return "SL/SR";
   return null;

@@ -5,6 +5,9 @@
 #include "tusb.h"
 #include "class/hid/hid.h"
 #include "device/usbd_pvt.h"
+
+#include "ns2pro.h"
+#include "usb_mode.h"
 #if S2_HEADSET_AUDIO
 #include "usb_audio.h"   // pico/: the headphone jack's USB speaker
 #endif
@@ -48,7 +51,34 @@ static void out_enqueue(const uint8_t *buf, uint16_t len, bool via_control, uint
     s_outq_tail = next;
 }
 
+// Switch 2 Pro Controller mode: commands from the bulk OUT endpoint, queued
+// the same way.
+#define CMD_QUEUE_LEN 8
+typedef struct {
+    uint8_t data[NS2PRO_CMD_MAX];
+    uint8_t len;
+} cmd_t;
+static cmd_t s_cmdq[CMD_QUEUE_LEN];
+static volatile uint8_t s_cmdq_head, s_cmdq_tail;
+
+static void cmd_enqueue(const uint8_t *buf, uint32_t len) {
+    uint8_t t = s_cmdq_tail;
+    uint8_t next = (uint8_t)((t + 1) % CMD_QUEUE_LEN);
+    if (next == s_cmdq_head) return;   // full: drop (hosts time out and resend)
+    if (len > NS2PRO_CMD_MAX) len = NS2PRO_CMD_MAX;
+    memcpy(s_cmdq[t].data, buf, len);
+    s_cmdq[t].len = (uint8_t)len;
+    __sync_synchronize();
+    s_cmdq_tail = next;
+}
+
 void usb_hid_task(void) {
+    while (s_cmdq_head != s_cmdq_tail) {
+        cmd_t *c = &s_cmdq[s_cmdq_head];
+        __sync_synchronize();
+        ns2pro_on_command(c->data, c->len);
+        s_cmdq_head = (uint8_t)((s_cmdq_head + 1) % CMD_QUEUE_LEN);
+    }
     while (s_outq_head != s_outq_tail) {
         out_report_t *r = &s_outq[s_outq_head];
         __sync_synchronize();
@@ -201,6 +231,88 @@ static bool prohid_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t result
     return true;
 }
 
+
+// ---------------------------------------------------------------------------
+// Switch 2 Pro Controller mode: the command interface (vendor class, bulk).
+// ---------------------------------------------------------------------------
+typedef struct {
+    uint8_t itf_num;
+    uint8_t ep_in;
+    uint8_t ep_out;
+} ns2_cmd_t;
+static ns2_cmd_t s_ns2;
+CFG_TUSB_MEM_SECTION CFG_TUSB_MEM_ALIGN static uint8_t s_ns2_rx[NS2PRO_CMD_MAX];
+CFG_TUSB_MEM_SECTION CFG_TUSB_MEM_ALIGN static uint8_t s_ns2_tx[NS2PRO_REPLY_MAX];
+
+uint16_t usb_ns2_cmd_interface_desc(uint8_t *buf, uint16_t cap, uint8_t itf, uint8_t ep_out, uint8_t ep_in) {
+    // As the real controller's: vendor class, no subclass / protocol, the
+    // OUT endpoint first.
+    const uint8_t desc[] = {
+        9, 0x04, itf, 0, 2, 0xFF, 0x00, 0x00, 0,
+        7, 0x05, ep_out, 0x02, 64, 0, 0,
+        7, 0x05, ep_in, 0x02, 64, 0, 0,
+    };
+    _Static_assert(sizeof desc == USB_NS2_CMD_ITF_DESC_LEN, "command interface length");
+    if (cap < sizeof desc) return 0;
+    memcpy(buf, desc, sizeof desc);
+    return sizeof desc;
+}
+
+bool usb_ns2_cmd_ready(void) {
+    return tud_mounted() && !tud_suspended() && s_ns2.ep_in != 0 && usbd_edpt_ready(0, s_ns2.ep_in);
+}
+
+bool usb_ns2_cmd_send(const uint8_t *data, uint16_t len) {
+    if (!usb_ns2_cmd_ready() || len > sizeof s_ns2_tx) return false;
+    if (!usbd_edpt_claim(0, s_ns2.ep_in)) return false;
+    memcpy(s_ns2_tx, data, len);
+    bool ok = usbd_edpt_xfer(0, s_ns2.ep_in, s_ns2_tx, len);
+    if (!ok) usbd_edpt_release(0, s_ns2.ep_in);
+    return ok;
+}
+
+static void ns2_init(void) {
+    memset(&s_ns2, 0, sizeof s_ns2);
+}
+
+static bool ns2_deinit(void) {
+    return true;
+}
+
+static void ns2_reset(uint8_t rhport) {
+    (void)rhport;
+    memset(&s_ns2, 0, sizeof s_ns2);
+}
+
+static uint16_t ns2_open(uint8_t rhport, tusb_desc_interface_t const *desc_itf, uint16_t max_len) {
+    // Only interface 1 of the Switch 2 Pro Controller (the configuration
+    // interface is a vendor interface too: it goes to the vendor driver).
+    TU_VERIFY(usb_mode_active() == USB_MODE_SWITCH2_PRO && !usb_mode_config_only(), 0);
+    TU_VERIFY(desc_itf->bInterfaceClass == 0xFF && desc_itf->bInterfaceSubClass == 0x00 &&
+              desc_itf->bInterfaceNumber == 1 && desc_itf->bNumEndpoints == 2, 0);
+    uint16_t const drv_len = (uint16_t)(sizeof(tusb_desc_interface_t) + 2 * sizeof(tusb_desc_endpoint_t));
+    TU_ASSERT(max_len >= drv_len, 0);
+    uint8_t const *p_desc = tu_desc_next(desc_itf);
+    TU_ASSERT(usbd_open_edpt_pair(rhport, p_desc, 2, TUSB_XFER_BULK, &s_ns2.ep_out, &s_ns2.ep_in), 0);
+    s_ns2.itf_num = desc_itf->bInterfaceNumber;
+    TU_ASSERT(usbd_edpt_xfer(rhport, s_ns2.ep_out, s_ns2_rx, sizeof s_ns2_rx), drv_len);
+    return drv_len;
+}
+
+static bool ns2_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_t const *request) {
+    (void)rhport;
+    (void)stage;
+    (void)request;
+    return false;
+}
+
+static bool ns2_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t result, uint32_t xferred_bytes) {
+    if (ep_addr == s_ns2.ep_out) {
+        if (result == XFER_RESULT_SUCCESS && xferred_bytes > 0) cmd_enqueue(s_ns2_rx, xferred_bytes);
+        TU_ASSERT(usbd_edpt_xfer(rhport, s_ns2.ep_out, s_ns2_rx, sizeof s_ns2_rx));
+    }
+    return true;
+}
 
 // ---------------------------------------------------------------------------
 // USB mouse: a plain boot-compatible mouse (5 buttons, x, y, wheel, and a
@@ -381,6 +493,20 @@ static usbd_class_driver_t const s_drivers[] = {
         .open = mouse_open,
         .control_xfer_cb = mouse_control_xfer_cb,
         .xfer_cb = mouse_xfer_cb,
+        .sof = NULL,
+    },
+    {
+#if CFG_TUSB_DEBUG >= 2
+        .name = "NS2CMD",
+#else
+        .name = NULL,
+#endif
+        .init = ns2_init,
+        .deinit = ns2_deinit,
+        .reset = ns2_reset,
+        .open = ns2_open,
+        .control_xfer_cb = ns2_control_xfer_cb,
+        .xfer_cb = ns2_xfer_cb,
         .sof = NULL,
     },
 };

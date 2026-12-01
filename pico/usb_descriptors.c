@@ -1,12 +1,15 @@
 // USB descriptors: the device presents itself like a wired Nintendo Switch Pro
 // Controller (057E:2009) or, in DualSense Edge mode, like a DualSense Edge
-// (054C:0DF2); see core/src/usb_mode.c. Interface 0 is the controller's HID interface. When
+// (054C:0DF2); see core/src/usb_mode.c. Interface 0 is the controller's HID interface; in
+// Switch 2 Pro Controller mode interface 1 is its command interface (bulk),
+// and the rest move up by one. When
 // WebUSB is enabled, interface 1 is a vendor interface for the configuration
 // page and the device advertises USB 2.1 + a BOS descriptor (WebUSB landing
 // page, Microsoft OS 2.0 descriptors for automatic WinUSB on Windows). With
 // WebUSB disabled the descriptors match a genuine controller. A profile that
 // uses the Joy-Con 2 mouse adds boot mouse interfaces after those. With the
-// headphone audio (Pico 2 W, SInput mode) a USB speaker comes last.
+// headphone audio (Pico 2 W, SInput or Switch 2 Pro mode) a USB speaker
+// comes last (in Switch 2 Pro mode the real controller's Audio 1.0 function).
 
 #include <assert.h>
 #include <string.h>
@@ -81,6 +84,12 @@ uint8_t const *tud_descriptor_bos_cb(void) {
 #define EP_OUT 0x01
 #define EP_VENDOR_IN  0x82
 #define EP_VENDOR_OUT 0x02
+// Switch 2 Pro Controller mode: its command interface has the real one's
+// endpoints (0x02 / 0x82), and the configuration interface these.
+#define EP_NS2_CMD_OUT 0x02
+#define EP_NS2_CMD_IN  0x82
+#define EP_VENDOR_NS2_IN  0x88
+#define EP_VENDOR_NS2_OUT 0x08
 #define EP_MOUSE_IN   0x83   // .. 0x84 (one per Joy-Con 2)
 #define EP_AUDIO_OUT  0x05
 #define EP_AUDIO_NOTIFY 0x87
@@ -88,7 +97,7 @@ uint8_t const *tud_descriptor_bos_cb(void) {
 #ifndef USB_AUDIO_DESC_LEN
 #define USB_AUDIO_DESC_LEN 0
 #endif
-#define CONFIG_MAX (TUD_CONFIG_DESC_LEN + 64 + TUD_VENDOR_DESC_LEN + USB_MOUSE_COUNT * USB_MOUSE_ITF_DESC_LEN + \
+#define CONFIG_MAX (TUD_CONFIG_DESC_LEN + 64 + USB_NS2_CMD_ITF_DESC_LEN + TUD_VENDOR_DESC_LEN + USB_MOUSE_COUNT * USB_MOUSE_ITF_DESC_LEN + \
                     USB_AUDIO_DESC_LEN)
 
 static uint8_t s_config[CONFIG_MAX];
@@ -104,9 +113,17 @@ uint8_t const *tud_descriptor_configuration_cb(uint8_t index) {
         n += usb_mode_interface_desc(s_config + n, (uint16_t)(sizeof s_config - n), 0, EP_IN, EP_OUT);
         itfs = 1;
     }
+    bool ns2 = usb_mode_has_cmd_interface();
+    if (ns2) {
+        // Interface 1: the Switch 2 Pro Controller's commands.
+        n += usb_ns2_cmd_interface_desc(s_config + n, (uint16_t)(sizeof s_config - n), itfs, EP_NS2_CMD_OUT, EP_NS2_CMD_IN);
+        itfs++;
+    }
     if (webusb) {
-        // Interface 1 (0 when it's the only one): WebUSB configuration (vendor class, bulk)
-        const uint8_t vendor[] = {TUD_VENDOR_DESCRIPTOR(itfs, 4, EP_VENDOR_OUT, EP_VENDOR_IN, 64)};
+        // Interface 1 (0 when it's the only one, 2 in Switch 2 Pro mode):
+        // WebUSB configuration (vendor class, bulk)
+        const uint8_t vendor[] = {TUD_VENDOR_DESCRIPTOR(itfs, 4, ns2 ? EP_VENDOR_NS2_OUT : EP_VENDOR_OUT,
+                                                        ns2 ? EP_VENDOR_NS2_IN : EP_VENDOR_IN, 64)};
         memcpy(s_config + n, vendor, sizeof vendor);
         n += sizeof vendor;
         itfs++;

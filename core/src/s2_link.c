@@ -695,6 +695,9 @@ static void update_scan(void) {
 static rumble_sample_t s_rum_l[3], s_rum_r[3];
 static int s_rum_nl, s_rum_nr;
 static uint32_t s_rum_last_host_ms;
+// The host's frames as it sent them (Switch 2 Pro mode), played as they are.
+static uint8_t s_rum_raw_l[S2_RUMBLE_BLOCK_LEN - 1], s_rum_raw_r[S2_RUMBLE_BLOCK_LEN - 1];
+static bool s_rum_raw;
 
 void s2_link_rumble_submit(const rumble_sample_t *left, int nl, const rumble_sample_t *right, int nr) {
     if (nl > 3) nl = 3;
@@ -703,8 +706,35 @@ void s2_link_rumble_submit(const rumble_sample_t *left, int nl, const rumble_sam
     memcpy(s_rum_r, right, sizeof(rumble_sample_t) * (size_t)nr);
     s_rum_nl = nl;
     s_rum_nr = nr;
+    s_rum_raw = false;
     for (int i = 0; i < S2T_LINKS; i++) s_links[i].rum_dirty = true;
     s_rum_last_host_ms = now_ms();
+}
+
+void s2_link_rumble_native(const uint8_t left[S2_RUMBLE_BLOCK_LEN], const uint8_t right[S2_RUMBLE_BLOCK_LEN]) {
+    // Decoded too: the active / peak checks and the GameCube motor use them.
+    s2_rumble_params_t p = {.translate_freq = true, .freq_slope = g_settings.rumble_freq_slope, .strength_pct = 100};
+    s2_rumble_decode_block(left, &p, s_rum_l);
+    s2_rumble_decode_block(right, &p, s_rum_r);
+    s_rum_nl = s_rum_nr = 3;
+    memcpy(s_rum_raw_l, left + 1, sizeof s_rum_raw_l);
+    memcpy(s_rum_raw_r, right + 1, sizeof s_rum_raw_r);
+    s_rum_raw = true;
+    for (int i = 0; i < S2T_LINKS; i++) s_links[i].rum_dirty = true;
+    s_rum_last_host_ms = now_ms();
+}
+
+// A block of the host's own frames (`hold`: its last frame three times), at
+// the profile's strength.
+static void raw_block(uint8_t seq, const uint8_t *frames, bool hold, uint8_t strength, uint8_t out[S2_RUMBLE_BLOCK_LEN]) {
+    uint8_t f[S2_RUMBLE_BLOCK_LEN - 1];
+    if (hold) {
+        for (int i = 0; i < 3; i++) memcpy(f + i * S2_RUMBLE_FRAME_LEN, frames + 2 * S2_RUMBLE_FRAME_LEN, S2_RUMBLE_FRAME_LEN);
+    } else {
+        memcpy(f, frames, sizeof f);
+    }
+    out[0] = (uint8_t)(0x50 | (seq & 0x0F));
+    s2_rumble_scale_frames(f, strength, out + 1);
 }
 
 static bool samples_active(const rumble_sample_t *s, int n) {
@@ -976,11 +1006,17 @@ static void rumble_task(link_t *k, uint32_t now) {
     pkt[0] = 0x00;
     if (want_active) {
         // A fresh host frame plays its own samples; a hold repeats the latest one.
-        const rumble_sample_t *l = k->rum_dirty ? a : &a[na ? na - 1 : 0];
-        const rumble_sample_t *r = b ? (k->rum_dirty ? b : &b[nb ? nb - 1 : 0]) : NULL;
-        s2_rumble_encode_block(k->rum_seq, l, k->rum_dirty ? na : (na ? 1 : 0), &p, pkt + 1);
-        s2_rumble_encode_block(k->rum_seq, r, r ? (k->rum_dirty ? nb : (nb ? 1 : 0)) : 0, &p,
-                               pkt + 1 + S2_RUMBLE_BLOCK_LEN);
+        if (s_rum_raw) {
+            raw_block(k->rum_seq, a == s_rum_l ? s_rum_raw_l : s_rum_raw_r, !k->rum_dirty, p.strength_pct, pkt + 1);
+            if (b) raw_block(k->rum_seq, s_rum_raw_r, !k->rum_dirty, p.strength_pct, pkt + 1 + S2_RUMBLE_BLOCK_LEN);
+            else s2_rumble_encode_block(k->rum_seq, NULL, 0, &p, pkt + 1 + S2_RUMBLE_BLOCK_LEN);
+        } else {
+            const rumble_sample_t *l = k->rum_dirty ? a : &a[na ? na - 1 : 0];
+            const rumble_sample_t *r = b ? (k->rum_dirty ? b : &b[nb ? nb - 1 : 0]) : NULL;
+            s2_rumble_encode_block(k->rum_seq, l, k->rum_dirty ? na : (na ? 1 : 0), &p, pkt + 1);
+            s2_rumble_encode_block(k->rum_seq, r, r ? (k->rum_dirty ? nb : (nb ? 1 : 0)) : 0, &p,
+                                   pkt + 1 + S2_RUMBLE_BLOCK_LEN);
+        }
     } else {
         s2_rumble_encode_block(k->rum_seq, NULL, 0, &p, pkt + 1);
         s2_rumble_encode_block(k->rum_seq, NULL, 0, &p, pkt + 1 + S2_RUMBLE_BLOCK_LEN);

@@ -20,3 +20,5 @@ __pycache__/
 test/test_pause_wake
 
 /test/test_settings_storage
+/test/test_ns2pro
+/test/test_ns2pro_speaker

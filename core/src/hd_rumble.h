@@ -83,6 +83,14 @@ uint16_t s2_rumble_amp_code(float linear, const s2_rumble_params_t *p);
 void s2_rumble_encode_block(uint8_t seq, const rumble_sample_t *samples, int n,
                             const s2_rumble_params_t *p, uint8_t out[S2_RUMBLE_BLOCK_LEN]);
 
+// The block's frames (S2_RUMBLE_BLOCK_LEN - 1 bytes) with their amplitudes
+// scaled by `strength_pct` (100: as they are), into `out` (same size).
+void s2_rumble_scale_frames(const uint8_t *frames, uint8_t strength_pct, uint8_t *out);
+// The frames as samples (the inverse of s2_rumble_encode_block's codes at
+// `p`'s slope; amplitudes relative to its "1.0"), 3 of them.
+void s2_rumble_decode_block(const uint8_t block[S2_RUMBLE_BLOCK_LEN], const s2_rumble_params_t *p,
+                            rumble_sample_t out[3]);
+
 // True if any frame in the block has non-zero amplitude.
 bool s2_rumble_block_active(const uint8_t block[S2_RUMBLE_BLOCK_LEN]);
 

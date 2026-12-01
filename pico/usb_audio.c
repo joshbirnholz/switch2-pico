@@ -29,6 +29,7 @@
 #include "headset_mic_pico.h"
 #endif
 #include "settings.h"
+#include "usb_audio1.h"
 #include "usb_mode.h"
 #include "s2_link.h"
 #include "ds5.h"
@@ -37,6 +38,13 @@
 static bool dual_audio(void) {
     return usb_mode_active() == USB_MODE_DUALSENSE || usb_mode_active() == USB_MODE_DUALSENSE_EDGE;
 }
+// Switch 2 Pro mode: the real controller's USB Audio 1.0 function, with its
+// volume controls applied here (and a 2-channel microphone).
+static bool uac1(void) {
+    return usb_mode_active() == USB_MODE_SWITCH2_PRO;
+}
+static audio1_state_t s_a1;
+static volatile float s_a1_gain[2] = {1.0f, 1.0f};
 #define SAMPLE_BYTES  2
 #define RATE          48000
 // One more sample per channel than 1 ms holds: an adaptive endpoint's host
@@ -44,6 +52,7 @@ static bool dual_audio(void) {
 #define EP_SIZE       ((RATE / 1000 + 1) * CHANNELS * SAMPLE_BYTES)
 #if S2_HEADSET_MIC
 #define MIC_EP_SIZE ((RATE / 1000 + 1) * SAMPLE_BYTES)
+#define MIC_EP_BYTES_MAX ((RATE / 1000 + 1) * 2 * SAMPLE_BYTES)   // stereo (Switch 2 Pro mode)
 #endif
 
 // Buffer 1 starts 256 bytes after buffer 0 (the ISO offset field of the
@@ -110,6 +119,11 @@ static void __not_in_flash_func(take)(uint32_t bc, int b) {
             for (uint32_t i = 0; i < frames; i++) stereo[i] = pcm[i * 2];
             ds5_audio_push(pcm + 1, frames, 2);
             headset_audio_pcm(stereo, frames);
+        } else if (uac1() && s_a1_gain[0] != 1.0f) {
+            uint32_t stereo[49];
+            if (frames > 49) frames = 49;
+            audio1_apply_gain(pcm, stereo, frames, s_a1_gain[0]);
+            headset_audio_pcm(stereo, frames);
         } else headset_audio_pcm(pcm, frames);
     }
     uint32_t other = bc & (0xffffu << (16u - shift)) & ~ISO_OFFSET_256 & ~USB_BUF_CTRL_SEL;
@@ -128,13 +142,26 @@ static void __not_in_flash_func(mic_fill)(int b) {
     if (s_audio.mic_alt != 1) memset(pcm, 0, n * sizeof pcm[0]);
     pcm[n] = 0;
     volatile uint32_t *dst = s_audio.mic_buf + (b ? 256u / 4 : 0);
-    for (uint32_t i = 0; i < (n + 1) / 2; i++) dst[i] = (uint16_t)pcm[2 * i] | (uint32_t)(uint16_t)pcm[2 * i + 1] << 16;
+    uint32_t bytes = n * SAMPLE_BYTES;
+    if (uac1()) {
+        // Two channels, like the real controller's microphone: the mono
+        // headset mic on both, at the "Mic Capture" volume.
+        float g = s_a1_gain[1];
+        for (uint32_t i = 0; i < n; i++) {
+            float v = (float)pcm[i] * g;
+            int16_t x = v > 32767.0f ? 32767 : v < -32768.0f ? -32768 : (int16_t)v;
+            dst[i] = (uint16_t)x | (uint32_t)(uint16_t)x << 16;
+        }
+        bytes = n * 2 * SAMPLE_BYTES;
+    } else {
+        for (uint32_t i = 0; i < (n + 1) / 2; i++) dst[i] = (uint16_t)pcm[2 * i] | (uint32_t)(uint16_t)pcm[2 * i + 1] << 16;
+    }
     // DPRAM supports independent 16-bit accesses. A whole-word read/modify/
     // write can resurrect the other bank's AVAIL/FULL bits after hardware
     // clears them, losing synchronization with the host. Preserve the ISO
     // offset in bank 1 without touching bank 0 (or vice versa).
     volatile uint16_t *ctrl = (volatile uint16_t *)s_audio.mic_buf_ctrl + b;
-    uint16_t half = (uint16_t)((n * SAMPLE_BYTES) | USB_BUF_CTRL_FULL |
+    uint16_t half = (uint16_t)(bytes | USB_BUF_CTRL_FULL |
                                (b ? (1u << 27) >> 16 : 0));
     *ctrl = half;
     busy_wait_at_least_cycles(12);
@@ -201,13 +228,14 @@ bool usb_audio_present(void) {
     if (usb_mode_config_only()) return false;
     if (present < 0) {
         // DualSense modes always have it: the actuators are audio channels.
-        present = dual_audio() || (usb_mode_active() == USB_MODE_SINPUT && settings_boot_audio(&g_settings));
+        present = dual_audio() || (settings_mode_has_headset_audio(usb_mode_active()) && settings_boot_audio(&g_settings));
     }
     return present == 1;
 }
 
 uint16_t usb_audio_desc(uint8_t *buf, uint16_t cap, uint8_t itf, uint8_t ep_out,
                         uint8_t ep_in, uint8_t ep_notify, uint8_t str_idx) {
+    if (uac1()) return audio1_descriptor(buf, cap, itf, ep_out, ep_in, str_idx);
     return dual_audio() ? audio2_haptic_descriptor(buf, cap, itf, ep_out, ep_in, ep_notify, str_idx) :
                           audio2_descriptor(buf, cap, itf, ep_out, ep_in, ep_notify, str_idx);
 }
@@ -246,8 +274,14 @@ bool usb_audio_active(void) {
     return open && tud_mounted() && !tud_suspended();
 }
 
+static void a1_reset(void) {
+    audio1_reset(&s_a1);
+    s_a1_gain[0] = s_a1_gain[1] = 1.0f;
+}
+
 static void audio_init(void) {
     memset(&s_audio, 0, sizeof s_audio);
+    a1_reset();
 }
 
 static bool audio_deinit(void) {
@@ -261,6 +295,7 @@ static void audio_reset(uint8_t rhport) {
     s_audio.mic_running = false;
 #endif
     memset(&s_audio, 0, sizeof s_audio);
+    a1_reset();
     // A bus reset need not be preceded by SET_INTERFACE(0). Clear the codec
     // side's open flags too, or the old mic session can survive a USB reset.
     ds5_audio_reset();
@@ -358,7 +393,7 @@ static bool set_mic_alt(uint8_t rhport, uint8_t alt) {
         // it on each open can lose IN polls. Zero both queued payloads instead:
         // no old samples can survive into the next capture. Closed SOF fills
         // also use silence until the host opens this interface again.
-        for (uint32_t i = 0; i < (MIC_EP_SIZE + 3) / 4; i++) {
+        for (uint32_t i = 0; i < (MIC_EP_BYTES_MAX + 3) / 4; i++) {
             s_audio.mic_buf[i] = 0;
             s_audio.mic_buf[256u / 4 + i] = 0;
         }
@@ -366,6 +401,37 @@ static bool set_mic_alt(uint8_t rhport, uint8_t alt) {
     return true;
 }
 #endif
+
+// Audio 1.0 class requests: feature units on AudioControl, sampling
+// frequency on the endpoints.
+static bool uac1_control(uint8_t rhport, uint8_t stage, tusb_control_request_t const *request) {
+    if (request->bmRequestType_bit.type != TUSB_REQ_TYPE_CLASS) return false;
+    bool to_ep = request->bmRequestType_bit.recipient == TUSB_REQ_RCPT_ENDPOINT;
+    if (!to_ep && (request->bmRequestType_bit.recipient != TUSB_REQ_RCPT_INTERFACE ||
+                   tu_u16_low(request->wIndex) != s_audio.itf_ac)) return false;
+    uint8_t ep = tu_u16_low(request->wIndex);
+    bool in = request->bmRequestType_bit.direction == TUSB_DIR_IN;
+    uint16_t len = tu_min16(request->wLength, sizeof s_ctrl);
+    if (in) {
+        if (stage != CONTROL_STAGE_SETUP) return true;
+        int n = audio1_request(&s_a1, to_ep, tu_u16_high(request->wIndex), ep, tu_edpt_dir(ep) == TUSB_DIR_IN,
+                               request->bRequest, request->wValue, s_ctrl, len);
+        if (n < 0) return false;
+        return tud_control_xfer(rhport, request, s_ctrl, tu_min16((uint16_t)n, request->wLength));
+    }
+    if (stage == CONTROL_STAGE_SETUP) {
+        if (!request->wLength || request->wLength > sizeof s_ctrl) return false;
+        return tud_control_xfer(rhport, request, s_ctrl, request->wLength);
+    }
+    if (stage == CONTROL_STAGE_DATA) {
+        int n = audio1_request(&s_a1, to_ep, tu_u16_high(request->wIndex), ep, tu_edpt_dir(ep) == TUSB_DIR_IN,
+                               request->bRequest, request->wValue, s_ctrl, len);
+        if (n < 0) return false;
+        s_a1_gain[0] = audio1_gain(&s_a1, 0);
+        s_a1_gain[1] = audio1_gain(&s_a1, 1);
+    }
+    return true;
+}
 
 static bool audio_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_t const *request) {
     uint8_t const type = request->bmRequestType_bit.type;
@@ -397,6 +463,7 @@ static bool audio_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_re
             return false;
         }
     }
+    if (uac1()) return uac1_control(rhport, stage, request);
     // UAC2 controls address entities on AudioControl, never endpoints.
     if (type != TUSB_REQ_TYPE_CLASS ||
         request->bmRequestType_bit.recipient != TUSB_REQ_RCPT_INTERFACE ||

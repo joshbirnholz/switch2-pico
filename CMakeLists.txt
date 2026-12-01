@@ -84,6 +84,7 @@ add_executable(switch2_pico
         ${CORE}/x360.c
         ${CORE}/gc_adapter.c
         ${CORE}/sinput.c
+        ${CORE}/ns2pro.c
         ${CORE}/web_api.c
         ${CORE}/web_ui_stub.c
         ${CORE}/webusb.c
@@ -101,7 +102,7 @@ add_executable(switch2_pico
         ${WEB_UI_GEN}
 )
 if (S2_HEADSET_AUDIO)
-    target_sources(switch2_pico PRIVATE ${PICO_SRC}/headset_audio_pico.c ${PICO_SRC}/usb_audio.c ${CORE}/usb_audio2.c)
+    target_sources(switch2_pico PRIVATE ${PICO_SRC}/headset_audio_pico.c ${PICO_SRC}/usb_audio.c ${CORE}/usb_audio2.c ${CORE}/usb_audio1.c)
     target_link_libraries(switch2_pico opus pico_multicore)
     target_compile_definitions(switch2_pico PRIVATE S2_HEADSET_AUDIO=1
             S2_AUDIO_TEST_TONE=$<BOOL:${S2_AUDIO_TEST_TONE}>)

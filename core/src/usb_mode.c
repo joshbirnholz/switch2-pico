@@ -4,6 +4,7 @@
 
 #include "ds5.h"
 #include "gc_adapter.h"
+#include "ns2pro.h"
 #include "sinput.h"
 #include "usb_hid.h"
 #include "x360.h"
@@ -22,6 +23,9 @@ static const usb_identity_t IDENTITIES[USB_MODE_COUNT] = {
     [USB_MODE_GC_ADAPTER] = {0x057E, 0x0337, 0x0100, 0x00, "Nintendo", "WUP-028"},
     // Hand Held Legend's generic SInput ID (SDL picks the protocol by it).
     [USB_MODE_SINPUT] = {0x2E8A, 0x10C6, 0x0100, 0x00, "Switch2-Pico", "Switch2-Pico SInput"},
+    // The real controller's ID and strings (Linux names its sound card
+    // "Controller" after the product string, as for the real one).
+    [USB_MODE_SWITCH2_PRO] = {0x057E, 0x2069, 0x0200, 0x00, "Nintendo", "Switch 2 Pro Controller"},
 };
 
 // pid.codes' test ID (1209:0001): a plain device, nothing binds a driver to it.
@@ -43,6 +47,7 @@ static const char *const NAMES[USB_MODE_COUNT] = {
     [USB_MODE_XBOX360] = "xbox360",
     [USB_MODE_GC_ADAPTER] = "gc_adapter",
     [USB_MODE_SINPUT] = "sinput",
+    [USB_MODE_SWITCH2_PRO] = "switch2_pro",
 };
 
 usb_mode_t usb_mode_active(void) {
@@ -73,6 +78,10 @@ const char *usb_mode_serial(void) {
 
 const char *usb_mode_name(usb_mode_t m) {
     return m < USB_MODE_COUNT ? NAMES[m] : "?";
+}
+
+bool usb_mode_has_cmd_interface(void) {
+    return usb_mode_active() == USB_MODE_SWITCH2_PRO && !s_config_only;
 }
 
 bool usb_mode_is_hid(void) {
@@ -145,8 +154,20 @@ static const char *sinput_output_name(gp_out_t g) {
     }
 }
 
+// Switch 2 Pro Controller: its own buttons, by label (South B, East A).
+static const char *switch2_pro_output_name(gp_out_t g) {
+    switch (g) {
+    case GP_PADDLE_L:
+    case GP_PADDLE_R: return NULL;
+    case GP_FN_L: return "GL";
+    case GP_FN_R: return "GR";
+    default: return sinput_output_name(g);
+    }
+}
+
 const char *usb_mode_output_name(usb_mode_t m, gp_out_t g) {
     if (m == USB_MODE_GC_ADAPTER) return gc_output_name(g);
+    if (m == USB_MODE_SWITCH2_PRO) return switch2_pro_output_name(g);
     if (m == USB_MODE_SINPUT) return sinput_output_name(g);
     bool ds = is_ds(m), x = m == USB_MODE_XBOX360;
     switch (g) {
@@ -190,6 +211,7 @@ void usb_mode_get_status(procon_status_t *out) {
     case USB_MODE_XBOX360: x360_get_status(out); break;
     case USB_MODE_GC_ADAPTER: gc_adapter_get_status(out); break;
     case USB_MODE_SINPUT: sinput_get_status(out); break;
+    case USB_MODE_SWITCH2_PRO: ns2pro_get_status(out); break;
     default: procon_get_status(out); break;
     }
 }
@@ -226,6 +248,7 @@ const uint8_t *usb_hid_report_descriptor(uint16_t *len) {
     if (is_ds(usb_mode_active())) return ds5_report_descriptor(len);
     if (usb_mode_active() == USB_MODE_GC_ADAPTER) return gc_adapter_report_descriptor(len);
     if (usb_mode_active() == USB_MODE_SINPUT) return sinput_report_descriptor(len);
+    if (usb_mode_active() == USB_MODE_SWITCH2_PRO) return ns2pro_report_descriptor(len);
     return procon_report_descriptor(len);
 }
 
@@ -246,6 +269,7 @@ void usb_hid_on_output(const uint8_t *buf, uint16_t len, bool via_control, uint8
         break;
     case USB_MODE_GC_ADAPTER: gc_adapter_on_output(buf, len); break;
     case USB_MODE_SINPUT: sinput_on_output(buf, len, via_control, control_report_id); break;
+    case USB_MODE_SWITCH2_PRO: ns2pro_on_output(buf, len, via_control, control_report_id); break;
     default: procon_on_output(buf, len, via_control, control_report_id); break;
     }
 }

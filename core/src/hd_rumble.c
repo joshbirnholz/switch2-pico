@@ -320,6 +320,41 @@ void s2_rumble_encode_block(uint8_t seq, const rumble_sample_t *samples, int n,
     }
 }
 
+static uint64_t frame_bits(const uint8_t *f) {
+    uint64_t v = 0;
+    for (int b = 0; b < S2_RUMBLE_FRAME_LEN; b++) v |= (uint64_t)f[b] << (8 * b);
+    return v;
+}
+
+void s2_rumble_scale_frames(const uint8_t *frames, uint8_t strength_pct, uint8_t *out) {
+    for (int i = 0; i < 3; i++) {
+        const uint8_t *f = frames + i * S2_RUMBLE_FRAME_LEN;
+        uint64_t v = frame_bits(f);
+        uint32_t ha = (uint32_t)((v >> 10) & 0x3FF) * strength_pct / 100u;
+        uint32_t la = (uint32_t)((v >> 30) & 0x3FF) * strength_pct / 100u;
+        s2_rumble_encode_frame((uint16_t)(v & 0x3FF), (uint16_t)(ha > 1023 ? 1023 : ha), (uint16_t)((v >> 20) & 0x3FF),
+                               (uint16_t)(la > 1023 ? 1023 : la), out + i * S2_RUMBLE_FRAME_LEN);
+    }
+}
+
+static float freq_hz(uint16_t code, bool is_hi, const s2_rumble_params_t *p) {
+    if (!code) return 0.0f;
+    float slope = p->freq_slope ? (float)p->freq_slope : 1.0f;
+    (void)is_hi;
+    return 160.0f * exp2f(((float)code - (float)S2_RUMBLE_NEUTRAL_LO_FREQ) / slope);
+}
+
+void s2_rumble_decode_block(const uint8_t block[S2_RUMBLE_BLOCK_LEN], const s2_rumble_params_t *p,
+                            rumble_sample_t out[3]) {
+    for (int i = 0; i < 3; i++) {
+        uint64_t v = frame_bits(block + 1 + i * S2_RUMBLE_FRAME_LEN);
+        out[i].hi_freq_hz = freq_hz((uint16_t)(v & 0x3FF), true, p);
+        out[i].hi_amp = (float)((v >> 10) & 0x3FF) / S2_AMP_AT_UNITY;
+        out[i].lo_freq_hz = freq_hz((uint16_t)((v >> 20) & 0x3FF), false, p);
+        out[i].lo_amp = (float)((v >> 30) & 0x3FF) / S2_AMP_AT_UNITY;
+    }
+}
+
 bool s2_rumble_block_active(const uint8_t block[S2_RUMBLE_BLOCK_LEN]) {
     for (int i = 0; i < 3; i++) {
         const uint8_t *f = block + 1 + i * S2_RUMBLE_FRAME_LEN;

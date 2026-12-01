@@ -245,7 +245,7 @@ body.offline #usb-help{display:flex}
 <div class="wrap">
 <div id="usb-help" class="card">
   <h2>Connect your Switch2-Pico</h2>
-  <p class="note" style="color:var(--fg)">Plug in the dongle, click <b>Connect over USB</b> and choose it. Its name follows its mode: "Pro Controller", "DualSense Edge Wireless Controller", "DualSense Wireless Controller", "Switch2-Pico Xbox 360 Controller", "WUP-028" (GameCube adapter), "Switch2-Pico SInput" or "Switch2-Pico (no controller)".</p>
+  <p class="note" style="color:var(--fg)">Plug in the dongle, click <b>Connect over USB</b> and choose it. Its name follows its mode: "Pro Controller", "DualSense Edge Wireless Controller", "DualSense Wireless Controller", "Switch2-Pico Xbox 360 Controller", "WUP-028" (GameCube adapter), "Switch2-Pico SInput", "Switch 2 Pro Controller" or "Switch2-Pico (no controller)".</p>
   <button id="usb-connect" class="primary" onclick="usbConnect()">Connect over USB</button>
   <p class="note">You'll pick it once for each mode. Linux: install the udev rule from the README first. If the dongle is set to appear only while a controller is connected, connect a controller first.</p>
 </div>
@@ -274,7 +274,7 @@ body.offline #usb-help{display:flex}
     </div>
     <div class="profrow">
       <label>Name<input type="text" id="pf-name" maxlength="19" oninput="profName(this.value)"></label>
-      <label>Emulated Controller<select id="pf-mode" onchange="profMode(+this.value)"><option value="-1">None</option><option value="0">Nintendo Switch Pro Controller</option><option value="1">DualSense Edge Wireless Controller</option><option value="2">DualSense Wireless Controller</option><option value="3">Xbox 360 Controller</option><option value="4">Nintendo GameCube Controller Adapter</option><option value="5">SInput Controller</option></select></label>
+      <label>Emulated Controller<select id="pf-mode" onchange="profMode(+this.value)"><option value="-1">None</option><option value="0">Nintendo Switch Pro Controller</option><option value="1">DualSense Edge Wireless Controller</option><option value="2">DualSense Wireless Controller</option><option value="3">Xbox 360 Controller</option><option value="4">Nintendo GameCube Controller Adapter</option><option value="5">SInput Controller</option><option value="6">Nintendo Switch 2 Pro Controller</option></select></label>
       <div class="acts">
         <button id="prof-use" onclick="profUse()">Use this profile</button>
         <button id="prof-dup" onclick="dupStart()">Duplicate…</button>
@@ -423,10 +423,10 @@ body.offline #usb-help{display:flex}
     </section>
     <section class="card stack audio-only" aria-label="Headphones" hidden>
       <h2>Headphones</h2>
-      <label class="check top" id="headset-audio-row"><input type="checkbox" id="headset-audio-on" onchange="headsetAudioChanged()"><span>Headphone audio<span class="hint" style="display:block">Off: no sound will go to the controller, and in SInput mode the dongle won't show up on the PC as a sound card or microphone.</span></span></label>
+      <label class="check top" id="headset-audio-row"><input type="checkbox" id="headset-audio-on" onchange="headsetAudioChanged()"><span>Headphone audio<span class="hint" style="display:block">Off: no sound will go to the controller, and in SInput and Switch 2 Pro modes the dongle won't show up on the PC as a sound card or microphone.</span></span></label>
       <div class="row headset-on"><button id="mic-test-open" onclick="openMicTest()" hidden>Test Microphone</button></div>
       <label class="kvrow headset-on">Audio mode<select data-k="audio_mode"><option value="0">Stable</option><option value="1">Low Latency</option></select></label>
-      <p class="note headset-on">For headphones plugged into a Switch 2 Pro Controller, in SInput mode. Low Latency will cut the delay from about 155 ms to 70 ms, but the sound may cut out more often.</p>
+      <p class="note headset-on">For headphones plugged into a Switch 2 Pro Controller, in SInput or Switch 2 Pro mode. Low Latency will cut the delay from about 155 ms to 70 ms, but the sound may cut out more often.</p>
     </section>
     <section class="card stack" aria-label="Decky plugin" data-live>
       <h2>Decky plugin</h2>
@@ -551,7 +551,10 @@ async function usbOpen(dev){
   if (dev.configuration === null) await dev.selectConfiguration(1);
   // The configuration interface: vendor class, not the Xbox 360 one (0x5D);
   // interface 1 next to the controller, 0 on the configuration-only device.
-  const cfg = dev.configuration.interfaces.find(i => i.alternates[0].interfaceClass === 0xff && i.alternates[0].interfaceSubclass === 0);
+  // By name: in Switch 2 Pro mode the controller's own command interface is
+  // a vendor interface too (number 1; the configuration one is 2).
+  const vend = dev.configuration.interfaces.filter(i => i.alternates[0].interfaceClass === 0xff && i.alternates[0].interfaceSubclass === 0);
+  const cfg = vend.find(i => i.alternates[0].interfaceName === 'Switch2-Pico Config') || vend[vend.length - 1];
   await dev.claimInterface(cfg ? cfg.interfaceNumber : 1);
   // Its bulk endpoints (numbers differ between boards and devices).
   const eps = cfg ? cfg.alternates[0].endpoints : [];
@@ -862,8 +865,8 @@ let MAP_CTRL=0;
 const CUR=[0,0,0,0,0];
 const TYPE=()=>S.types[MAP_CTRL];
 const prof=()=>TYPE().profiles[CUR[MAP_CTRL]];
-const EMU=['Nintendo Switch Pro Controller','DualSense Edge Wireless Controller','DualSense Wireless Controller','Xbox 360 Controller','Nintendo GameCube Controller Adapter','SInput Controller'];
-const SHORT=['Switch Pro','DualSense Edge','DualSense','Xbox 360','GameCube adapter','SInput'];
+const EMU=['Nintendo Switch Pro Controller','DualSense Edge Wireless Controller','DualSense Wireless Controller','Xbox 360 Controller','Nintendo GameCube Controller Adapter','SInput Controller','Nintendo Switch 2 Pro Controller'];
+const SHORT=['Switch Pro','DualSense Edge','DualSense','Xbox 360','GameCube adapter','SInput','Switch 2 Pro'];
 const BTN=['A','B','X','Y','Up','Down','Left','Right'];
 const BTN_LABEL={A:'A',B:'B',X:'X',Y:'Y',Up:'D-pad up',Down:'D-pad down',Left:'D-pad left',Right:'D-pad right'};
 // Where each button's tile sits (column, row): the D-pad, and the face
@@ -1067,7 +1070,7 @@ function renderProfile(){
   // doesn't remap them itself (DualSense Edge paddles).
   // The Pro Controller's GL / GR, or a Joy-Con 2 pair's SL / SR (each
   // Joy-Con's own): one setting for all of them.
-  $('remap-row').hidden=!((MAP_CTRL===0||MAP_CTRL===2)&&P&&P.mode!==1&&P.mode!==5);
+  $('remap-row').hidden=!((MAP_CTRL===0||MAP_CTRL===2)&&P&&P.mode!==1&&P.mode!==5&&P.mode!==6);
   const sl=MAP_CTRL===2,ab=sl?['SL','SR']:['GL','GR'];
   $('remap-label').textContent=`Remap ${ab[0]}/${ab[1]} from the controller`;
   $('remap-what').textContent=sl?'SL or SR you are holding':'back buttons';
@@ -1326,11 +1329,11 @@ async function deckyOptionsChanged(){
   catch(e){$('decky-options').checked=!on;stashMap();renderMap(MAP_MODE)}
 }
 // Headphone audio on / off: saved right away. With a Pro Controller 2 in an
-// SInput profile, it adds or removes the USB audio device, so the dongle
+// SInput or Switch 2 Pro profile, it adds or removes the USB audio device, so the dongle
 // restarts.
 async function headsetAudioChanged(){
   const el=$('headset-audio-on'),on=el.checked?1:0,lt=S.last_ctrl||0;
-  if(lt===0&&bootOf(S).mode===5&&!confirm((on?'Turn on':'Turn off')+' headphone audio? The dongle will restart, and then you\'ll need to reconnect your controller.')){el.checked=!on;return}
+  if(lt===0&&(bootOf(S).mode===5||bootOf(S).mode===6)&&!confirm((on?'Turn on':'Turn off')+' headphone audio? The dongle will restart, and then you\'ll need to reconnect your controller.')){el.checked=!on;return}
   try{const r=await api('/api/settings',{method:'POST',body:'headset_audio_on='+on});
     if(r.ok){S.headset_audio_on=on;document.querySelectorAll('.headset-on').forEach(e=>e.hidden=!on);toast('Saved')}else{el.checked=!on;toast('Save failed')}}
   catch(e){el.checked=!on}
@@ -1400,7 +1403,7 @@ async function poll(){
     pbtn.title=P.required?'':(S&&S.sync_button?'Turn on "Pair only after pressing Sync" first':'Not available on this board');
     pbtn.textContent=P.open?'Stop pairing':'Pair a controller';
     const L=s.link,ready=L.state==='ready';
-    const MODES={switch_pro:EMU[0],dualsense_edge:EMU[1],dualsense:EMU[2],xbox360:EMU[3],gc_adapter:EMU[4],sinput:EMU[5]};
+    const MODES={switch_pro:EMU[0],dualsense_edge:EMU[1],dualsense:EMU[2],xbox360:EMU[3],gc_adapter:EMU[4],sinput:EMU[5],switch2_pro:EMU[6]};
     const links=s.links||[],ct=connType(s);
     // A Joy-Con 2 pair with one half connected says which.
     const half=ct===2&&links.length===1?' ('+(links[0].pid===8295?'L':'R')+' only)':'';

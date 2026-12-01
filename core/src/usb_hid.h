@@ -38,6 +38,18 @@ const uint8_t *usb_hid_report_descriptor(uint16_t *len);
 // the length. May run in the USB stack's context.
 uint16_t usb_hid_get_feature(uint8_t report_id, uint8_t *buf, uint16_t len);
 
+// ---- Switch 2 Pro Controller mode: the command interface ----
+// Interface 1, vendor class, a bulk OUT / IN pair (core/src/ns2pro.c). The
+// driver takes it only in that mode (usb_mode_active()).
+#define USB_NS2_CMD_ITF_DESC_LEN (9 + 7 + 7)
+uint16_t usb_ns2_cmd_interface_desc(uint8_t *buf, uint16_t cap, uint8_t itf, uint8_t ep_out, uint8_t ep_in);
+// A reply can go (the IN endpoint is free).
+bool usb_ns2_cmd_ready(void);
+// One reply (up to NS2PRO_REPLY_MAX bytes) as one transfer.
+bool usb_ns2_cmd_send(const uint8_t *data, uint16_t len);
+// Commands are queued like output reports and handed to ns2pro_on_command()
+// from usb_hid_task().
+
 // ---- USB mice (Joy-Con 2 Mouse Mode; see settings.h mouse_src) ----
 // Two HID interfaces (boot mice) after the others, one per Joy-Con 2: the
 // first is the (L)'s, the second the (R)'s. Present when the profile the

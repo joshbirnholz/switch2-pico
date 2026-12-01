@@ -184,7 +184,7 @@ UDEV_RULE_PATH = "/etc/udev/rules.d/70-switch2-pico.rules"
 UDEV_RULE = """\
 # Lets Chrome/Edge (WebUSB) open the Switch2-Pico configuration interface
 # without root, in every USB mode (Switch Pro, DualSense Edge, DualSense,
-# Xbox 360, GameCube adapter, SInput, no controller). Install:
+# Xbox 360, GameCube adapter, SInput, Switch 2 Pro, no controller). Install:
 #   sudo cp 70-switch2-pico.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules
 # then unplug and replug the dongle. Keep the 70- prefix: TAG+="uaccess" only
 # takes effect in rules that run before systemd's 73-seat-late.rules (as
@@ -196,9 +196,12 @@ SUBSYSTEM=="usb", ATTRS{idVendor}=="045e", ATTRS{idProduct}=="028e", TAG+="uacce
 # GameCube adapter mode (also lets Dolphin / Slippi open it without root).
 SUBSYSTEM=="usb", ATTRS{idVendor}=="057e", ATTRS{idProduct}=="0337", TAG+="uaccess"
 SUBSYSTEM=="usb", ATTRS{idVendor}=="2e8a", ATTRS{idProduct}=="10c6", TAG+="uaccess"
+# Switch 2 Pro mode (also lets SDL reach the controller's command interface).
+SUBSYSTEM=="usb", ATTRS{idVendor}=="057e", ATTRS{idProduct}=="2069", TAG+="uaccess"
 SUBSYSTEM=="usb", ATTRS{idVendor}=="1209", ATTRS{idProduct}=="0001", ATTRS{product}=="Switch2-Pico*", TAG+="uaccess"
 # SInput mode: Steam and SDL read the controller through hidraw.
 KERNEL=="hidraw*", ATTRS{idVendor}=="2e8a", ATTRS{idProduct}=="10c6", MODE="0660", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="057e", ATTRS{idProduct}=="2069", MODE="0660", TAG+="uaccess"
 
 # Lets the dongle wake the PC from sleep when you press a button on the
 # controller. Linux only arms USB wake-up for keyboards by default, so without
@@ -212,6 +215,7 @@ ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="054c", ATTR{idProduct}=="0ce6"
 ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="028e", ENV{SWITCH2_PICO_WAKE}="1"
 ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="057e", ATTR{idProduct}=="0337", ENV{SWITCH2_PICO_WAKE}="1"
 ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="2e8a", ATTR{idProduct}=="10c6", ENV{SWITCH2_PICO_WAKE}="1"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="057e", ATTR{idProduct}=="2069", ATTR{product}=="Switch 2 Pro Controller", ENV{SWITCH2_PICO_WAKE}="1"
 # Xbox 360 mode (0.16.0 on) and the configuration-only device.
 ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="1209", ATTR{idProduct}=="0001", ATTR{product}=="Switch2-Pico*", ENV{SWITCH2_PICO_WAKE}="1"
 ACTION=="add", SUBSYSTEM=="usb", ENV{SWITCH2_PICO_WAKE}=="1", RUN+="/bin/sh -c 'd=/sys%p; while [ -d $$d ] && [ $$d != /sys/devices ]; do [ -f $$d/power/wakeup ] && echo enabled > $$d/power/wakeup; case $${d##*/} in ????:??:??.?) break;; esac; d=$${d%%/*}; done; :'"
@@ -460,6 +464,7 @@ MOTION_MODES = {
     (0x054C, 0x0CE6): "dualsense",
     (0x054C, 0x0DF2): "dualsense",
     (0x2E8A, 0x10C6): "sinput",
+    (0x057E, 0x2069): "switch2_pro",
 }
 
 
@@ -493,7 +498,7 @@ def _s16(b, o):
 def motion_from_report(mode, r):
     """(accel g, gyro deg/s) in SDL's frame (x right, y up, z towards the
     player) from one input report (report ID first), or None. The layouts and
-    scales are the firmware's (core/src/sinput.c, ds5.c, procon.c)."""
+    scales are the firmware's (core/src/sinput.c, ds5.c, procon.c, ns2pro.c)."""
     if mode == "sinput" and len(r) >= 35 and r[0] == 0x01:
         a, g = 8.0 / 32768.0, 2000.0 / 32768.0
         # Report: X = -x, Y = -z, Z = y.
@@ -504,6 +509,12 @@ def motion_from_report(mode, r):
         gyr = tuple(_s16(r, 16 + 2 * i) / 16.0 for i in range(3))
         acc = tuple(_s16(r, 22 + 2 * i) / 8192.0 for i in range(3))
         return acc, gyr
+    if mode == "switch2_pro" and len(r) >= 0x3D and r[0] == 0x05 and any(r[0x2B:0x2F]):
+        # Report 0x05 (when the host picked it): raw axes, SDL = (x, z, -y).
+        a, g = 1.0 / 4096.0, 34.8 * 57.29578 / 32767.0
+        ra = [_s16(r, 0x31 + 2 * i) for i in range(3)]
+        rg = [_s16(r, 0x37 + 2 * i) for i in range(3)]
+        return ((ra[0] * a, ra[2] * a, -ra[1] * a), (rg[0] * g, rg[2] * g, -rg[1] * g))
     if mode == "switch_pro" and len(r) >= 49 and r[0] == 0x30:
         # Three samples a report, the Switch frame (s1 = (y, -x, z) of the
         # Switch 2's); the latest.

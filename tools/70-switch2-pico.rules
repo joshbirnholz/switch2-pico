@@ -1,6 +1,6 @@
 # Lets Chrome/Edge (WebUSB) open the Switch2-Pico configuration interface
 # without root, in every USB mode (Switch Pro, DualSense Edge, DualSense,
-# Xbox 360, GameCube adapter, SInput, no controller). Install:
+# Xbox 360, GameCube adapter, SInput, Switch 2 Pro, no controller). Install:
 #   sudo cp 70-switch2-pico.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules
 # then unplug and replug the dongle. Keep the 70- prefix: TAG+="uaccess" only
 # takes effect in rules that run before systemd's 73-seat-late.rules (as
@@ -12,9 +12,12 @@ SUBSYSTEM=="usb", ATTRS{idVendor}=="045e", ATTRS{idProduct}=="028e", TAG+="uacce
 # GameCube adapter mode (also lets Dolphin / Slippi open it without root).
 SUBSYSTEM=="usb", ATTRS{idVendor}=="057e", ATTRS{idProduct}=="0337", TAG+="uaccess"
 SUBSYSTEM=="usb", ATTRS{idVendor}=="2e8a", ATTRS{idProduct}=="10c6", TAG+="uaccess"
+# Switch 2 Pro mode (also lets SDL reach the controller's command interface).
+SUBSYSTEM=="usb", ATTRS{idVendor}=="057e", ATTRS{idProduct}=="2069", TAG+="uaccess"
 SUBSYSTEM=="usb", ATTRS{idVendor}=="1209", ATTRS{idProduct}=="0001", ATTRS{product}=="Switch2-Pico*", TAG+="uaccess"
 # SInput mode: Steam and SDL read the controller through hidraw.
 KERNEL=="hidraw*", ATTRS{idVendor}=="2e8a", ATTRS{idProduct}=="10c6", MODE="0660", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="057e", ATTRS{idProduct}=="2069", MODE="0660", TAG+="uaccess"
 
 # Lets the dongle wake the PC from sleep when you press a button on the
 # controller. Linux only arms USB wake-up for keyboards by default, so without
@@ -28,6 +31,7 @@ ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="054c", ATTR{idProduct}=="0ce6"
 ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="045e", ATTR{idProduct}=="028e", ENV{SWITCH2_PICO_WAKE}="1"
 ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="057e", ATTR{idProduct}=="0337", ENV{SWITCH2_PICO_WAKE}="1"
 ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="2e8a", ATTR{idProduct}=="10c6", ENV{SWITCH2_PICO_WAKE}="1"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="057e", ATTR{idProduct}=="2069", ATTR{product}=="Switch 2 Pro Controller", ENV{SWITCH2_PICO_WAKE}="1"
 # Xbox 360 mode (0.16.0 on) and the configuration-only device.
 ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="1209", ATTR{idProduct}=="0001", ATTR{product}=="Switch2-Pico*", ENV{SWITCH2_PICO_WAKE}="1"
 ACTION=="add", SUBSYSTEM=="usb", ENV{SWITCH2_PICO_WAKE}=="1", RUN+="/bin/sh -c 'd=/sys%p; while [ -d $$d ] && [ $$d != /sys/devices ]; do [ -f $$d/power/wakeup ] && echo enabled > $$d/power/wakeup; case $${d##*/} in ????:??:??.?) break;; esac; d=$${d%%/*}; done; :'"

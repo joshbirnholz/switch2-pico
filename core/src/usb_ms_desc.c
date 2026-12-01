@@ -7,6 +7,10 @@
 // XUSB10) for the controller interface. Xbox 360 mode has its own USB ID
 // (see usb_mode.c) for that: with Microsoft's ID, that driver takes the
 // whole device, the configuration interface and the mice included.
+//
+// In Switch 2 Pro Controller mode the controller's command interface (1)
+// gets WinUSB too, as the real controller's does (VIIPER's copy of it hands
+// out WINUSB for interface 1): SDL / Steam reach it through libusb.
 
 #include <string.h>
 
@@ -48,9 +52,26 @@ static const uint8_t XUSB_FUNCTION[] = {
 };
 _Static_assert(sizeof XUSB_FUNCTION == 0x1C, "XUSB function subset length");
 
+// The same for the Switch 2 Pro Controller's command interface, with its
+// own DeviceInterfaceGUID {7D8F1E5C-9D89-4E0D-A2F0-6D10F1F89A8F} (VIIPER's).
+static const uint8_t NS2_FUNCTION[] = {
+    U16_TO_U8S_LE(0x0008), U16_TO_U8S_LE(MS_OS_20_SUBSET_HEADER_FUNCTION), 1 /* interface */, 0,
+    U16_TO_U8S_LE(0x00A0),
+    U16_TO_U8S_LE(0x0014), U16_TO_U8S_LE(MS_OS_20_FEATURE_COMPATBLE_ID), 'W', 'I', 'N', 'U', 'S', 'B', 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0,
+    U16_TO_U8S_LE(0x0084), U16_TO_U8S_LE(MS_OS_20_FEATURE_REG_PROPERTY), U16_TO_U8S_LE(0x0007), U16_TO_U8S_LE(0x002A),
+    'D', 0, 'e', 0, 'v', 0, 'i', 0, 'c', 0, 'e', 0, 'I', 0, 'n', 0, 't', 0, 'e', 0, 'r', 0, 'f', 0, 'a', 0, 'c', 0,
+    'e', 0, 'G', 0, 'U', 0, 'I', 0, 'D', 0, 's', 0, 0, 0,
+    U16_TO_U8S_LE(0x0050),
+    '{', 0, '7', 0, 'D', 0, '8', 0, 'F', 0, '1', 0, 'E', 0, '5', 0, 'C', 0, '-', 0, '9', 0, 'D', 0, '8', 0, '9', 0,
+    '-', 0, '4', 0, 'E', 0, '0', 0, 'D', 0, '-', 0, 'A', 0, '2', 0, 'F', 0, '0', 0, '-', 0, '6', 0, 'D', 0, '1', 0,
+    '0', 0, 'F', 0, '1', 0, 'F', 0, '8', 0, '9', 0, 'A', 0, '8', 0, 'F', 0, '}', 0, 0, 0, 0, 0,
+};
+_Static_assert(sizeof NS2_FUNCTION == 0xA0, "Switch 2 Pro function subset length");
+
 #define SET_HEAD_LEN 0x0A
 #define CONFIG_HEAD_LEN 0x08
-#define MS_OS_MAX (SET_HEAD_LEN + CONFIG_HEAD_LEN + sizeof XUSB_FUNCTION + sizeof WINUSB_FUNCTION)
+#define MS_OS_MAX (SET_HEAD_LEN + CONFIG_HEAD_LEN + sizeof XUSB_FUNCTION + sizeof NS2_FUNCTION + sizeof WINUSB_FUNCTION)
 
 // The controller interface (0) goes to the Xbox 360 driver in Xbox 360 mode.
 static bool xinput(void) {
@@ -58,7 +79,8 @@ static bool xinput(void) {
 }
 
 static uint16_t ms_os_len(void) {
-    return (uint16_t)(SET_HEAD_LEN + CONFIG_HEAD_LEN + (xinput() ? sizeof XUSB_FUNCTION : 0) + sizeof WINUSB_FUNCTION);
+    return (uint16_t)(SET_HEAD_LEN + CONFIG_HEAD_LEN + (xinput() ? sizeof XUSB_FUNCTION : 0) +
+                      (usb_mode_has_cmd_interface() ? sizeof NS2_FUNCTION : 0) + sizeof WINUSB_FUNCTION);
 }
 
 static const uint8_t *ms_os_desc(void) {
@@ -79,10 +101,15 @@ static const uint8_t *ms_os_desc(void) {
         d[n + 4] = 0;
         n += sizeof XUSB_FUNCTION;
     }
+    if (usb_mode_has_cmd_interface()) {
+        memcpy(d + n, NS2_FUNCTION, sizeof NS2_FUNCTION);
+        n += sizeof NS2_FUNCTION;
+    }
     memcpy(d + n, WINUSB_FUNCTION, sizeof WINUSB_FUNCTION);
-    // The configuration interface: 1 after the controller, 0 when it's the
-    // only one (configuration-only device).
-    d[n + 4] = usb_mode_config_only() ? 0 : 1;
+    // The configuration interface: 1 after the controller, 2 after the
+    // Switch 2 Pro Controller's command interface, 0 when it's the only one
+    // (configuration-only device).
+    d[n + 4] = usb_mode_config_only() ? 0 : usb_mode_has_cmd_interface() ? 2 : 1;
     return d;
 }
 

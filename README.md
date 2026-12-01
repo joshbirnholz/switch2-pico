@@ -281,7 +281,7 @@ game.
 Home, then Home + R, Steam's screenshot shortcut (Guide + RB / PS + R1 in the
 other modes). Map Capture (or any button) to it.
 
-### USB modes (DualSense Edge, DualSense, Xbox 360, GameCube adapter, SInput)
+### USB modes (DualSense Edge, DualSense, Xbox 360, GameCube adapter, SInput, Switch 2 Pro)
 
 Under **Mode** (on each controller tab) the dongle can present itself as:
 
@@ -293,6 +293,7 @@ Under **Mode** (on each controller tab) the dongle can present itself as:
 | Xbox 360 controller | anything that only speaks XInput | mapped to existing buttons |
 | GameCube adapter | Switch and Wii U games that take GameCube controllers (Smash), Dolphin / Slippi, Steam | mapped to existing buttons |
 | SInput | PCs (Steam, SDL games); Steam Input gets every extra button, with Nintendo symbols | GL, GR and C (with their symbols), plus SL (L) / SR (R) |
+| Switch 2 Pro Controller | PCs (Steam, SDL games) and other hosts with a Switch 2 Pro Controller driver | GL, GR and C, as on the real controller |
 
 **Xbox 360 mode** presents an XInput controller ("Switch2-Pico Xbox 360
 Controller", 1209:0001, the pid.codes test ID) rather than Microsoft's own
@@ -497,7 +498,8 @@ dongle in that mode. Default profiles:
 | Y | Switch Pro (Nintendo Switch Pro Controller) |
 | D-pad up | GameCube adapter (Nintendo GameCube Controller Adapter) |
 | D-pad down | SInput (SInput Controller; new dongles) |
-| D-pad left / right | empty |
+| D-pad left | Switch 2 Pro (Switch 2 Pro Controller; new dongles) |
+| D-pad right | empty |
 
 Empty buttons are ignored. Press C + Home again, or wait 5 seconds without
 pressing anything, to leave without a change. While choosing, the host sees no
@@ -543,6 +545,33 @@ DualSense's audio-driven haptics aren't available (the emulated DualSense has
 no audio interface); games fall back to this rumble. Gyro is reported in the DualSense modes (the Xbox 360
 controller has none). Player LEDs follow the host. Switch consoles need the
 Switch Pro Controller mode.
+
+#### Switch 2 Pro Controller mode
+
+This mode presents the dongle as a wired Switch 2 Pro Controller (057E:2069,
+"Switch 2 Pro Controller"), with the real controller's USB layout: its HID
+interface (input reports 0x05 and 0x09, rumble output report 0x02) and its
+vendor command interface (bulk endpoints 0x02 / 0x82), which answers the
+commands SDL and other drivers send at start-up (flash reads, feature
+selection, player LEDs, start output). Input reports will only start once
+the host has sent "start output", as on the real controller.
+
+* Buttons, sticks, GL / GR / C and Capture are the controller's own. Gyro
+  and accelerometer go out in whichever report the host picks: raw in
+  0x05, or the orientation block of 0x09 that SDL reads.
+* Rumble from the host is HD rumble in the controller's own format. With a
+  Pro Controller 2 the dongle passes it through as it is (only the profile's
+  rumble strength applied); other controllers get the nearest equivalent.
+* On a Pico 2 W with a Pro Controller 2 and headphone audio on, the dongle
+  also has the real controller's USB Audio 1.0 function: 48 kHz stereo
+  output with a mute / volume control (-39 to +39 dB) and a 2-channel
+  microphone, named after the controller (ALSA card "Controller"). There's
+  no separate sound card.
+* On Windows, the command interface gets the WinUSB driver automatically
+  (Microsoft OS descriptors), which SDL needs to send its commands.
+* Commands the dongle doesn't know are written to the log
+  (`ns2pro: unknown command`), so a host that expects more can be checked.
+  Whether a Switch 2 console accepts the emulation hasn't been tested.
 
 ### On a Switch 1 console
 

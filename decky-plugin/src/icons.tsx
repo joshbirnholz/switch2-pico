@@ -2,7 +2,7 @@
 // plus a few drawn here that the pack doesn't have (Capture, PS).
 import { ReactNode } from "react";
 import { KENNEY } from "./kenney";
-import { deckyQam, MODE_DS, MODE_DS_EDGE, MODE_GC, MODE_SINPUT, MODE_SWITCH } from "./model";
+import { deckyQam, MODE_DS, MODE_DS_EDGE, MODE_GC, MODE_SINPUT, MODE_SWITCH, MODE_SWITCH2 } from "./model";
 
 const SIZE = 30;
 const INK = "#e6e9ed";
@@ -86,8 +86,8 @@ export function OutputIcon({ mode, idx, xboxSinputLabels = false }: { mode: numb
     if (idx === 20) return <Combo a={<K name="switch_button_home" />} b={<K name="switch_button_r" />} />;
     return <Text text="?" />;
   }
-  if (mode === MODE_SINPUT) {
-    if (xboxSinputLabels) {
+  if (mode === MODE_SINPUT || mode === MODE_SWITCH2) {
+    if (mode === MODE_SINPUT && xboxSinputLabels) {
       const xbox: Record<number, string> = {
         1: "xbox_button_color_a", 2: "xbox_button_color_b", 3: "xbox_button_color_x", 4: "xbox_button_color_y",
         5: "xbox_lb", 6: "xbox_rb", 7: "xbox_lt", 8: "xbox_rt",

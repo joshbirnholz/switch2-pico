@@ -15,6 +15,7 @@
 #include "ds5.h"
 #include "x360.h"
 #include "gc_adapter.h"
+#include "ns2pro.h"
 #include "sinput.h"
 #include "joycon.h"
 #include "log.h"
@@ -682,9 +683,11 @@ static void update_input(void) {
             const mapping_ctx_t *ctx = s2_link_mapping_ctx();
             // The active profile's map (its mode is the one we run in).
             uint8_t *map = settings_active_map(&g_settings, mapping_ctrl_type(ctx));
-            // Not in DualSense Edge or SInput mode: GL/GR/C are their paddles
-            // and extra buttons, which the host's software remaps itself.
-            bool quick = !g_settings.quick_remap_off && mode != USB_MODE_DUALSENSE_EDGE && mode != USB_MODE_SINPUT;
+            // Not in DualSense Edge, SInput or Switch 2 Pro mode: GL/GR/C are
+            // their paddles and extra buttons (or the controller's own),
+            // which the host's software remaps itself.
+            bool quick = !g_settings.quick_remap_off && mode != USB_MODE_DUALSENSE_EDGE && mode != USB_MODE_SINPUT &&
+                         mode != USB_MODE_SWITCH2_PRO;
             if (quick) {
                 in_button_t back;
                 if (mapping_quick_remap_map(map, prev, in.buttons, &back)) {
@@ -695,8 +698,9 @@ static void update_input(void) {
                 }
             }
             uint32_t gp;
-            // SInput has no Steam shortcuts (see usb_mode.c): nothing matches GP_COUNT.
-            bool shortcuts = mode != USB_MODE_SINPUT;
+            // SInput and Switch 2 Pro have no Steam shortcuts (see usb_mode.c):
+            // nothing matches GP_COUNT.
+            bool shortcuts = mode != USB_MODE_SINPUT && mode != USB_MODE_SWITCH2_PRO;
             switch (mapping_macro_run(&macro, map, shortcuts ? GP_MACRO_QAM : GP_COUNT, shortcuts ? GP_MACRO_SHOT : GP_COUNT,
                                       prev, in.buttons, platform_millis())) {
             // While a shortcut (Steam quick access, screenshot) plays, the
@@ -721,6 +725,7 @@ static void update_input(void) {
             if (mode == USB_MODE_XBOX360) x360_set_input(&in, ctx, gp, true);
             else if (mode == USB_MODE_GC_ADAPTER) gc_adapter_set_input(&in, ctx, gp, true);
             else if (mode == USB_MODE_SINPUT) sinput_set_input(&in, ctx, gp, true);
+            else if (mode == USB_MODE_SWITCH2_PRO) ns2pro_set_input(&in, ctx, gp, true);
             else ds5_set_input(&in, ctx, gp, true);
             return;
         }
@@ -759,6 +764,7 @@ static void update_input(void) {
         x360_set_input(NULL, NULL, 0, false);
         gc_adapter_set_input(NULL, NULL, 0, false);
         sinput_set_input(NULL, NULL, 0, false);
+        ns2pro_set_input(NULL, NULL, 0, false);
     }
 }
 
@@ -833,6 +839,7 @@ void app_core_init(void) {
     x360_init();
     gc_adapter_init();
     sinput_init();
+    ns2pro_init();
     s2_link_init();
 }
 
@@ -849,6 +856,7 @@ void app_core_task(void) {
     case USB_MODE_XBOX360: x360_task(); break;
     case USB_MODE_GC_ADAPTER: gc_adapter_task(); break;
     case USB_MODE_SINPUT: sinput_task(); break;
+    case USB_MODE_SWITCH2_PRO: ns2pro_task(); break;
     default: procon_task(); break;
     }
     webusb_task();

@@ -40,6 +40,10 @@ void usb_mode_get_status(procon_status_t *out);
 // Whether the USB mouse interface is there (latched at boot with the mode:
 // the profile the dongle started with uses the Joy-Con 2 mouse).
 bool usb_mode_has_mouse(void);
+// Switch 2 Pro Controller mode: interface 1 is the controller's command
+// interface (usb_ns2_cmd_interface_desc()), and the configuration interface
+// comes after it.
+bool usb_mode_has_cmd_interface(void);
 // False for vendor-class modes (Xbox 360).
 bool usb_mode_is_hid(void);
 // Name of a generic output in mode `m`, NULL if the mode doesn't have it.

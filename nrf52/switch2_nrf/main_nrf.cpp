@@ -73,7 +73,9 @@ static void status_led_task(void) {
 // ---------------------------------------------------------------------------
 // USB: present the controller of the active USB mode (core/src/usb_mode.c).
 // Interface 0 is our own class driver (core/src/usb_hid.c: HID, or XInput in
-// Xbox 360 mode); interface 1 is the optional WebUSB configuration channel.
+// Xbox 360 mode); in Switch 2 Pro Controller mode interface 1 is its command
+// interface (bulk, also core/src/usb_hid.c); then the WebUSB configuration
+// channel.
 // ---------------------------------------------------------------------------
 class ProControllerInterface : public Adafruit_USBD_Interface {
 public:
@@ -86,6 +88,20 @@ public:
         uint8_t ep_in = TinyUSBDevice.allocEndpoint(TUSB_DIR_IN);
         uint8_t ep_out = TinyUSBDevice.allocEndpoint(TUSB_DIR_OUT);
         return usb_mode_interface_desc(buf, bufsize, itf, ep_in, ep_out);
+    }
+};
+
+// Switch 2 Pro Controller mode: the controller's command interface.
+class Ns2CommandInterface : public Adafruit_USBD_Interface {
+public:
+    uint16_t getInterfaceDescriptor(uint8_t itfnum_deprecated, uint8_t *buf, uint16_t bufsize) override {
+        (void)itfnum_deprecated;
+        if (!buf) return USB_NS2_CMD_ITF_DESC_LEN;
+        if (bufsize < USB_NS2_CMD_ITF_DESC_LEN) return 0;
+        uint8_t itf = TinyUSBDevice.allocInterface(1);
+        uint8_t ep_out = TinyUSBDevice.allocEndpoint(TUSB_DIR_OUT);
+        uint8_t ep_in = TinyUSBDevice.allocEndpoint(TUSB_DIR_IN);
+        return usb_ns2_cmd_interface_desc(buf, bufsize, itf, ep_out, ep_in);
     }
 };
 
@@ -104,6 +120,7 @@ public:
 };
 
 static ProControllerInterface s_pro_itf;
+static Ns2CommandInterface s_ns2_itf;
 static MouseInterface s_mouse_itf[USB_MOUSE_COUNT];   // (L), (R)
 static Adafruit_USBD_WebUSB s_webusb;
 WEBUSB_URL_DEF(s_landing_page, 1 /* https */, "joshbirnholz.github.io/switch2-pico/");
@@ -127,6 +144,7 @@ static void usb_setup(bool attach) {
     TinyUSBDevice.setSerialDescriptor(usb_mode_serial());
     bool config_only = usb_mode_config_only();
     if (!config_only) TinyUSBDevice.addInterface(s_pro_itf);
+    if (usb_mode_has_cmd_interface()) TinyUSBDevice.addInterface(s_ns2_itf);
     if (g_settings.webusb_enabled || config_only) {
         s_webusb.setLandingPage(&s_landing_page);
         s_webusb.setStringDescriptor("Switch2-Pico Config");

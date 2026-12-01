@@ -620,9 +620,9 @@ static void api_mic_test(const http_request_t *req, http_response_t *r, bool pos
             if (platform_audio_active()) return respond_text(r, 409, "Close other headphone playback and microphone recording before starting the test.");
             if (g_settings.headset_audio_off)
                 return respond_text(r, 409, "Turn on headphone audio to test the microphone.");
-            if (!platform_has_headset_audio() || usb_mode_active() != USB_MODE_SINPUT ||
+            if (!platform_has_headset_audio() || !settings_mode_has_headset_audio(usb_mode_active()) ||
                 (s2_link_headset_jack() & 1) == 0)
-                return respond_text(r, 409, "Connect a Switch 2 Pro Controller with a headset mic plugged in, in SInput mode.");
+                return respond_text(r, 409, "Connect a Switch 2 Pro Controller with a headset mic plugged in, in SInput or Switch 2 Pro mode.");
             session = mic_test_open(platform_millis());
             if (!session) return respond_text(r, 409, "A microphone test is already open.");
         } else if (!strcmp(v, "record")) {

@@ -155,6 +155,17 @@ void settings_default_mode_map(ctrl_type_t type, usb_mode_t mode, uint8_t map[IN
             map[IN_GR] = GP_FN_R;
         }
         break;
+    case USB_MODE_SWITCH2_PRO:
+        // The controller's own buttons: Capture, C, and on a Pro
+        // Controller 2 GL / GR (a Joy-Con 2 pair's SL / SR stay unassigned,
+        // as in Switch Pro mode).
+        map[IN_CAPTURE] = GP_MIC;
+        map[IN_C] = GP_MISC;
+        if (type != CTRL_JOYCON_PAIR && !gc) {
+            map[IN_GL] = GP_FN_L;
+            map[IN_GR] = GP_FN_R;
+        }
+        break;
     case USB_MODE_GC_ADAPTER:
         // By label; buttons a GameCube controller lacks are unassigned.
         memset(map, GP_NONE, IN_COUNT);

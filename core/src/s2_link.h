@@ -78,6 +78,11 @@ bool s2_link_mouse_ready(uint16_t pid);
 
 // Rumble from the host, decoded (see hd_rumble.h).
 void s2_link_rumble_submit(const rumble_sample_t *left, int nl, const rumble_sample_t *right, int nr);
+// Rumble from the host in the Switch 2's own encoding (Switch 2 Pro mode):
+// one actuator block each (0x50|seq, three 5-byte frames). A Pro
+// Controller 2 and Joy-Con 2 play the frames as sent (only the profile's
+// strength applied); a GameCube controller gets their strength.
+void s2_link_rumble_native(const uint8_t left[S2_RUMBLE_BLOCK_LEN], const uint8_t right[S2_RUMBLE_BLOCK_LEN]);
 void s2_link_test_rumble(void);
 // Play classic two-motor rumble (see rumble_from_motors) for `ms`.
 void s2_link_test_motors(uint8_t left_strong, uint8_t right_weak, uint16_t ms);
