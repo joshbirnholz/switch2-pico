@@ -22,3 +22,4 @@ test/test_pause_wake
 /test/test_settings_storage
 /test/test_ns2pro
 /test/test_ns2pro_speaker
+/test/ns2pro_dump

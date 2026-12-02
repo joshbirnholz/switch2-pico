@@ -21,6 +21,7 @@ import errno
 import fcntl
 import glob
 import json
+import math
 import os
 import re
 import select
@@ -495,10 +496,50 @@ def _s16(b, o):
     return struct.unpack_from("<h", b, o)[0]
 
 
-def motion_from_report(mode, r):
+def _ns2_motion_block(r, state):
+    """Report 0x09's motion block (Switch 2 Pro mode when the host picked
+    0x09, as Steam / SDL do): the orientation as a packed quaternion, turned
+    into a gyro the way SDL does (SDL_hidapi_switch2.c), and the raw
+    accelerometer. `state` keeps the previous orientation."""
+    if len(r) < 47 or r[15] != 30:
+        return None
+    md = r[16:46]
+    delta = (md[1] >> 4) | (md[2] << 4)
+    swiz = ((1, 2, 3, 0), (2, 3, 0, 1), (3, 0, 1, 2), (0, 1, 2, 3))[md[4] & 3]
+    q = [0.0] * 4
+    q[swiz[0]] = 0x1FFFFFF
+    q[swiz[1]] = (md[5] >> 1) | md[6] << 7 | md[7] << 15 | (md[8] & 3) << 23
+    q[swiz[2]] = md[9] | md[10] << 8 | md[11] << 16 | (md[12] & 1) << 24
+    q[swiz[3]] = (md[12] >> 7) | md[13] << 1 | md[14] << 9 | md[15] << 17
+    q = [v / 0x1FFFFFF * 2 - 1 for v in q]
+    if q[0] < 0:
+        q = [-v for v in q]
+    n = math.sqrt(sum(v * v for v in q)) or 1.0
+    q = [v / n for v in q]
+    last = state.get("q")
+    state["q"] = q
+    acc_raw = [struct.unpack_from("<i", md, 0x10 + 4 * i)[0] / (4096.0 * 65536.0) for i in range(3)]
+    acc = (acc_raw[0], acc_raw[2], -acc_raw[1])
+    if last is None or not delta:
+        return None
+    l = last
+    d0 = q[0] * l[0] + q[1] * l[1] + q[2] * l[2] + q[3] * l[3]
+    d1 = q[1] * l[0] - q[0] * l[1] - q[2] * l[3] + q[3] * l[2]
+    d2 = -q[0] * l[2] + q[1] * l[3] + q[2] * l[0] - q[3] * l[1]
+    d3 = -q[0] * l[3] - q[1] * l[2] + q[2] * l[1] + q[3] * l[0]
+    k = (800 // delta) * 180.0 / math.pi
+    gyr = (math.atan2(2 * (d0 * d3 + d1 * d2), 1 - 2 * (d2 * d2 + d3 * d3)) * k,
+           -math.atan2(2 * (d0 * d1 + d2 * d3), 1 - 2 * (d1 * d1 + d2 * d2)) * k,
+           math.asin(max(-1.0, min(1.0, 2 * (d0 * d2 - d1 * d3)))) * k)
+    return acc, gyr
+
+
+def motion_from_report(mode, r, state=None):
     """(accel g, gyro deg/s) in SDL's frame (x right, y up, z towards the
     player) from one input report (report ID first), or None. The layouts and
-    scales are the firmware's (core/src/sinput.c, ds5.c, procon.c, ns2pro.c)."""
+    scales are the firmware's (core/src/sinput.c, ds5.c, procon.c, ns2pro.c).
+    `state`: a dict kept between reports of one device (report 0x09's motion
+    is an orientation; the gyro comes from consecutive ones)."""
     if mode == "sinput" and len(r) >= 35 and r[0] == 0x01:
         a, g = 8.0 / 32768.0, 2000.0 / 32768.0
         # Report: X = -x, Y = -z, Z = y.
@@ -515,6 +556,8 @@ def motion_from_report(mode, r):
         ra = [_s16(r, 0x31 + 2 * i) for i in range(3)]
         rg = [_s16(r, 0x37 + 2 * i) for i in range(3)]
         return ((ra[0] * a, ra[2] * a, -ra[1] * a), (rg[0] * g, rg[2] * g, -rg[1] * g))
+    if mode == "switch2_pro" and r[:1] == b"\x09":
+        return _ns2_motion_block(r, state if state is not None else {})
     if mode == "switch_pro" and len(r) >= 49 and r[0] == 0x30:
         # Three samples a report, the Switch frame (s1 = (y, -x, z) of the
         # Switch 2's); the latest.
@@ -637,13 +680,14 @@ class DsuServer:
                 continue
             self.mode, self.error = mode, ""
             last = 0.0
+            state = {}
             try:
                 while not self.stop.is_set():
                     r, _, _ = select.select([fd], [], [], 0.5)
                     if not r:
                         continue
                     data = os.read(fd, 128)
-                    m = motion_from_report(mode, data)
+                    m = motion_from_report(mode, data, state)
                     if not m:
                         continue
                     # At most every 4 ms (250 Hz): plenty for emulators.

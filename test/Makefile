@@ -4,7 +4,7 @@ CFLAGS ?= -std=c11 -Wall -Wextra -Wno-unused-parameter -O1 -g
 SRC = ../core/src
 OBJS = test_main.c $(SRC)/hd_rumble.c $(SRC)/s2_proto.c $(SRC)/mapping.c $(SRC)/ds5.c $(SRC)/x360.c $(SRC)/gc_adapter.c $(SRC)/sinput.c $(SRC)/mode_select.c $(SRC)/battery.c $(SRC)/bonds.c $(SRC)/profiles.c $(SRC)/joycon.c
 
-run: test_runner test_usb_lifecycle test_usb_audio2 test_usb_audio2_speaker test_headset_jack test_pause_wake test_mic_test test_mic_api test_settings_storage test_ns2pro test_ns2pro_speaker
+run: test_runner test_usb_lifecycle test_usb_audio2 test_usb_audio2_speaker test_headset_jack test_pause_wake test_mic_test test_mic_api test_settings_storage test_ns2pro test_ns2pro_speaker ns2pro_dump
 	./test_runner
 	./test_usb_lifecycle
 	./test_usb_audio2
@@ -23,6 +23,7 @@ run: test_runner test_usb_lifecycle test_usb_audio2 test_usb_audio2_speaker test
 	python3 test_decky_mic.py
 	python3 test_decky_udev.py
 	python3 test_decky_sinput.py
+	python3 test_decky_ns2pro.py
 
 test_runner: $(OBJS) $(wildcard $(SRC)/*.h)
 	$(CC) $(CFLAGS) -I$(SRC) -o $@ $(OBJS) -lm
@@ -49,7 +50,7 @@ test_mic_api: test_mic_api.c $(SRC)/web_api.c $(SRC)/mic_test.c $(SRC)/profiles.
 	$(CC) $(CFLAGS) -D_DEFAULT_SOURCE -DS2_HEADSET_MIC=1 -ffunction-sections -fdata-sections -I$(SRC) -Wl,--gc-sections -o $@ test_mic_api.c $(SRC)/mic_test.c $(SRC)/profiles.c $(SRC)/mapping.c $(SRC)/mode_select.c -lm
 
 clean:
-	rm -f test_runner test_usb_lifecycle test_usb_audio2 test_usb_audio2_speaker test_headset_jack test_pause_wake test_mic_test test_mic_api test_settings_storage test_ns2pro test_ns2pro_speaker
+	rm -f test_runner test_usb_lifecycle test_usb_audio2 test_usb_audio2_speaker test_headset_jack test_pause_wake test_mic_test test_mic_api test_settings_storage test_ns2pro test_ns2pro_speaker ns2pro_dump
 
 .PHONY: run clean
 
@@ -63,3 +64,6 @@ test_ns2pro: $(NS2PRO_SRC) $(wildcard $(SRC)/*.h)
 
 test_ns2pro_speaker: $(NS2PRO_SRC) $(wildcard $(SRC)/*.h)
 	$(CC) $(CFLAGS) -DS2P_NS2PRO_HOST_TEST -DS2_HEADSET_MIC=0 -ffunction-sections -fdata-sections -I$(SRC) -Wl,--gc-sections -o $@ $(NS2PRO_SRC) -lm
+
+ns2pro_dump: ns2pro_dump.c $(SRC)/ns2pro.c $(SRC)/mapping.c $(SRC)/s2_proto.c $(wildcard $(SRC)/*.h)
+	$(CC) $(CFLAGS) -DS2P_NS2PRO_HOST_TEST -ffunction-sections -fdata-sections -I$(SRC) -Wl,--gc-sections -o $@ ns2pro_dump.c $(SRC)/ns2pro.c $(SRC)/mapping.c $(SRC)/s2_proto.c $(SRC)/hd_rumble.c $(SRC)/mode_select.c $(SRC)/profiles.c -lm

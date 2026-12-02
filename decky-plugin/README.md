@@ -34,7 +34,7 @@ menu (Decky Loader), on a Steam Deck or any SteamOS / Linux machine with Decky.
 * **udev rule and waking the PC**: on start the plugin installs the
   repository's `tools/70-switch2-pico.rules` as
   `/etc/udev/rules.d/70-switch2-pico.rules` (replacing an older copy), so
-  Steam can read the dongle through hidraw in SInput mode and a button press
+  Steam can read the dongle through hidraw in SInput and Switch 2 Pro modes and a button press
   on the controller can wake the PC from sleep. While the dongle's *Wake a
   sleeping PC from the controller* setting is on, it also turns on USB wake-up
   for the dongle that's plugged in, every hub above it and the USB controller,
@@ -47,7 +47,7 @@ menu (Decky Loader), on a Steam Deck or any SteamOS / Linux machine with Decky.
   a generic gamepad (wrong button labels, Home doesn't work) until it
   restarts. The plugin watches Steam's log for this and makes the dongle's
   USB interface disappear and reappear, so Steam tries again, up to 5 times.
-* **Test Microphone** (Pico 2 W, Pro Controller 2, SInput mode, supported
+* **Test Microphone** (Pico 2 W, Pro Controller 2, SInput or Switch 2 Pro mode, supported
   firmware): a popup with live mic and playback levels. **Begin Recording**
   will record five seconds and play it through the controller’s headphones
   at reduced volume. The recording stays in dongle RAM and is discarded
@@ -61,8 +61,10 @@ menu (Decky Loader), on a Steam Deck or any SteamOS / Linux machine with Decky.
   controller in slot 0; in the emulator, add the DSU server 127.0.0.1 and
   that port. Motion only (buttons and sticks come through Steam Input). It
   reads the emulated controller's input reports from its hidraw node, next to
-  Steam, so it works in SInput, DualSense (Edge) and Switch Pro modes (the
-  Xbox 360 and GameCube adapter reports have no motion). Off by default.
+  Steam, so it works in SInput, DualSense (Edge), Switch Pro and Switch 2
+  Pro modes (the Xbox 360 and GameCube adapter reports have no motion). In
+  Switch 2 Pro mode it reads whichever report Steam asked for; the motion
+  only flows while Steam (or another host program) has the controller open. Off by default.
 * **Paired controllers**: pair a controller, forget one or all.
 * **Reboot dongle**.
 * **Firmware updates**: checks GitHub on start and once a day, and installs
