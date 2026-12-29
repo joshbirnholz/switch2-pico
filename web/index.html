@@ -1532,7 +1532,12 @@ async function fwDirect(uf2,label){
   }
   $('fw-note').textContent='Checking…';
   await post('/api/fw/end');
-  try{await api('/api/action?do=reboot',{method:'POST'})}catch(e){}
+  // No answer is fine (the dongle may already be restarting); a refusal is not.
+  let r=null;try{r=await api('/api/action?do=reboot',{method:'POST'})}catch(e){}
+  if(r&&!r.ok){
+    $('fw-note').textContent='Sent '+label+' to the dongle, but it couldn\'t restart. '+(r.text()||('Error '+r.status+'.'))+' The update will be installed the next time the dongle restarts.';
+    return true;
+  }
   $('fw-note').textContent='Installed '+label+'. The dongle will restart, and then you\'ll need to reconnect your controller. If this page doesn\'t find the dongle again, click Connect.';
   return true;
 }
