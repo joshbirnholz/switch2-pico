@@ -1030,16 +1030,20 @@ class Plugin:
                 decky.logger.warning("events: %s", e)
                 await asyncio.sleep(1.0)
 
-    async def _apply_wakeup(self):
+    async def _apply_wakeup(self, status):
         """Arm the PC's USB wake-up for the dongle only while its "Wake a
         sleeping PC from the controller" setting is on: on some PCs an armed
         dongle wakes the PC as soon as it goes to sleep, and the udev rule arms
         it whenever it is plugged in. Again on each enumeration (a mode change,
-        a controller connecting) and when the setting changes."""
+        a controller connecting) and when the setting changes. `status` is the
+        dongle's /api/status; older firmware has the setting only in the much
+        longer /api/settings."""
         info = self.dongle.info
         if not info:
             return
-        want = bool((await self._json("GET", "/api/settings")).get("usb_wakeup", 1))
+        if "usb_wakeup" not in status:
+            status = await self._json("GET", "/api/settings")
+        want = bool(status.get("usb_wakeup", 1))
         key = (info["sys"], info["dev"], want)
         if key == self.wakeup_for:
             return
@@ -1154,7 +1158,7 @@ class Plugin:
                     continue
                 s = st["status"]
                 await self._enable_decky_options()
-                await self._apply_wakeup()
+                await self._apply_wakeup(s)
                 # Profile switched (C + Home on the controller, or here).
                 cur = (s.get("profile"), s.get("usb_mode"))
                 if running and cur != running:

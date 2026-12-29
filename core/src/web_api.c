@@ -161,6 +161,7 @@ static void api_status(http_response_t *r) {
     jb_str(&j, settings_active(&g_settings, settings_boot_ctrl(&g_settings))->name);
     jb_printf(&j, ",\"usb_config_only\":%s", usb_mode_config_only() ? "true" : "false");
     jb_printf(&j, ",\"audio_active\":%s", platform_audio_active() ? "true" : "false");
+    jb_printf(&j, ",\"usb_wakeup\":%u", g_settings.usb_remote_wakeup);   // the Decky plugin polls it
     jb_printf(&j, ",\"headset_jack\":%u", s2_link_headset_jack());
     jb_printf(&j, ",\"usb_mouse\":%s,\"ctrl_type\":%u", usb_mode_has_mouse() ? "true" : "false",
               s2_link_ctrl_type());
