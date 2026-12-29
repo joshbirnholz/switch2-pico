@@ -79,4 +79,4 @@ ns2pro_dump: ns2pro_dump.c $(SRC)/ns2pro.c $(SRC)/mapping.c $(SRC)/s2_proto.c $(
 SETTINGS_REPLY_SRC = test_settings_reply.c $(SRC)/settings.c $(SRC)/profiles.c $(SRC)/mapping.c $(SRC)/mode_select.c $(SRC)/bonds.c $(SRC)/usb_mode.c
 
 test_settings_reply: $(SETTINGS_REPLY_SRC) $(SRC)/web_api.c $(wildcard $(SRC)/*.h)
-	$(CC) $(CFLAGS) -ffunction-sections -fdata-sections -I$(SRC) $(GC_SECTIONS) -o $@ $(SETTINGS_REPLY_SRC) -lm
+	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L -ffunction-sections -fdata-sections -I$(SRC) $(GC_SECTIONS) -o $@ $(SETTINGS_REPLY_SRC) -lm
