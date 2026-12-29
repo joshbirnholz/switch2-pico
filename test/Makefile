@@ -24,6 +24,7 @@ run: test_settings_reply test_runner test_usb_lifecycle test_usb_audio2 test_usb
 	./test_ns2pro
 	./test_ns2pro_speaker
 	node test_profile_files.mjs
+	node test_usb_ids.mjs
 	python3 test_audio_preflight.py
 	python3 test_decky_update.py
 	python3 test_softdevice_uf2.py

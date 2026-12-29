@@ -554,7 +554,12 @@ async function usbOpen(dev){
   // By name: in Switch 2 Pro mode the controller's own command interface is
   // a vendor interface too (number 1; the configuration one is 2).
   const vend = dev.configuration.interfaces.filter(i => i.alternates[0].interfaceClass === 0xff && i.alternates[0].interfaceSubclass === 0);
-  const cfg = vend.find(i => i.alternates[0].interfaceName === 'Switch2-Pico Config') || vend[vend.length - 1];
+  const named = vend.find(i => i.alternates[0].interfaceName === 'Switch2-Pico Config');
+  if (dev.vendorId === 0x057e && dev.productId === 0x2069 && !named){
+    await dev.close();
+    throw new Error('This is a real Switch 2 Pro Controller. Connect the Switch2-Pico dongle instead.');
+  }
+  const cfg = named || vend[vend.length - 1];
   await dev.claimInterface(cfg ? cfg.interfaceNumber : 1);
   // Its bulk endpoints (numbers differ between boards and devices).
   const eps = cfg ? cfg.alternates[0].endpoints : [];
@@ -576,7 +581,7 @@ async function usbConnect(){
 // The dongle's USB identity follows its mode (Switch Pro, DualSense Edge,
 // DualSense, Xbox 360); the configuration interface is the same in all of them.
 // Every emulated controller, and the configuration-only device (no controller connected).
-const USB_IDS = [[0x057e,0x2009],[0x054c,0x0df2],[0x054c,0x0ce6],[0x045e,0x028e],[0x057e,0x0337],[0x2e8a,0x10c6],[0x1209,0x0001]];
+const USB_IDS = [[0x057e,0x2009],[0x054c,0x0df2],[0x054c,0x0ce6],[0x045e,0x028e],[0x057e,0x0337],[0x2e8a,0x10c6],[0x057e,0x2069],[0x1209,0x0001]];
 const isDongleId = d => USB_IDS.some(([v,p])=>d.vendorId===v&&d.productId===p);
 async function usbExchange(method, path, body){
   const head = te.encode(method+' '+path+'\n');
