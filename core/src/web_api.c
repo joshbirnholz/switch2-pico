@@ -835,6 +835,7 @@ void web_api_handle(const http_request_t *req, http_response_t *r) {
         if (!web_ui_size) return respond_text(r, 404, "Open https://joshbirnholz.github.io/switch2-pico/");
         r->status = 200;
         r->content_type = "text/html; charset=utf-8";
+        r->extra_headers = "Content-Encoding: gzip\r\n";   // see tools/embed_file.cmake
         r->body = web_ui_data;
         r->body_len = web_ui_size;
         return;
