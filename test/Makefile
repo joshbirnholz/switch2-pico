@@ -3,11 +3,15 @@ CC ?= cc
 CFLAGS ?= -std=c11 -Wall -Wextra -Wno-unused-parameter -O1 -g
 SRC = ../core/src
 # Drop unused functions; Apple's linker has its own name for it.
-GC_SECTIONS = $(if $(filter Darwin,$(shell uname)),-Wl$(comma)-dead_strip,-Wl$(comma)--gc-sections)
-comma = ,
+ifeq ($(shell uname -s),Darwin)
+GC_SECTIONS = -Wl,-dead_strip
+else
+GC_SECTIONS = -Wl,--gc-sections
+endif
 OBJS = test_main.c $(SRC)/hd_rumble.c $(SRC)/s2_proto.c $(SRC)/mapping.c $(SRC)/ds5.c $(SRC)/x360.c $(SRC)/gc_adapter.c $(SRC)/sinput.c $(SRC)/mode_select.c $(SRC)/battery.c $(SRC)/bonds.c $(SRC)/profiles.c $(SRC)/joycon.c
 
-run: test_runner test_usb_lifecycle test_usb_audio2 test_usb_audio2_speaker test_headset_jack test_pause_wake test_mic_test test_mic_api test_settings_storage test_ns2pro test_ns2pro_speaker ns2pro_dump
+run: test_settings_reply test_runner test_usb_lifecycle test_usb_audio2 test_usb_audio2_speaker test_headset_jack test_pause_wake test_mic_test test_mic_api test_settings_storage test_ns2pro test_ns2pro_speaker ns2pro_dump
+	./test_settings_reply
 	./test_runner
 	./test_usb_lifecycle
 	./test_usb_audio2
@@ -53,7 +57,7 @@ test_mic_api: test_mic_api.c $(SRC)/web_api.c $(SRC)/mic_test.c $(SRC)/profiles.
 	$(CC) $(CFLAGS) -D_DEFAULT_SOURCE -DS2_HEADSET_MIC=1 -ffunction-sections -fdata-sections -I$(SRC) $(GC_SECTIONS) -o $@ test_mic_api.c $(SRC)/mic_test.c $(SRC)/profiles.c $(SRC)/mapping.c $(SRC)/mode_select.c -lm
 
 clean:
-	rm -f test_runner test_usb_lifecycle test_usb_audio2 test_usb_audio2_speaker test_headset_jack test_pause_wake test_mic_test test_mic_api test_settings_storage test_ns2pro test_ns2pro_speaker ns2pro_dump
+	rm -f test_settings_reply test_runner test_usb_lifecycle test_usb_audio2 test_usb_audio2_speaker test_headset_jack test_pause_wake test_mic_test test_mic_api test_settings_storage test_ns2pro test_ns2pro_speaker ns2pro_dump
 
 .PHONY: run clean
 
@@ -70,3 +74,8 @@ test_ns2pro_speaker: $(NS2PRO_SRC) $(wildcard $(SRC)/*.h)
 
 ns2pro_dump: ns2pro_dump.c $(SRC)/ns2pro.c $(SRC)/mapping.c $(SRC)/s2_proto.c $(wildcard $(SRC)/*.h)
 	$(CC) $(CFLAGS) -DS2P_NS2PRO_HOST_TEST -ffunction-sections -fdata-sections -I$(SRC) $(GC_SECTIONS) -o $@ ns2pro_dump.c $(SRC)/ns2pro.c $(SRC)/mapping.c $(SRC)/s2_proto.c $(SRC)/hd_rumble.c $(SRC)/mode_select.c $(SRC)/profiles.c -lm
+
+SETTINGS_REPLY_SRC = test_settings_reply.c $(SRC)/settings.c $(SRC)/profiles.c $(SRC)/mapping.c $(SRC)/mode_select.c $(SRC)/bonds.c $(SRC)/usb_mode.c
+
+test_settings_reply: $(SETTINGS_REPLY_SRC) $(SRC)/web_api.c $(wildcard $(SRC)/*.h)
+	$(CC) $(CFLAGS) -ffunction-sections -fdata-sections -I$(SRC) $(GC_SECTIONS) -o $@ $(SETTINGS_REPLY_SRC) -lm

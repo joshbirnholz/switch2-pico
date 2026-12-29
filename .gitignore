@@ -24,3 +24,5 @@ test/test_pause_wake
 /test/test_ns2pro_speaker
 /test/ns2pro_dump
 /test/*.dSYM/
+
+/test/test_settings_reply

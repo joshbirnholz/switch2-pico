@@ -44,21 +44,29 @@ extern const size_t web_ui_size;
 typedef struct {
     char *buf;
     size_t cap, len;
+    bool failed;
 } jbuf_t;
 
 static void jb_printf(jbuf_t *j, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 static void jb_printf(jbuf_t *j, const char *fmt, ...) {
-    if (j->len >= j->cap) return;
+    if (j->failed) return;
     va_list ap;
     va_start(ap, fmt);
     int n = vsnprintf(j->buf + j->len, j->cap - j->len, fmt, ap);
     va_end(ap);
-    if (n > 0) j->len += (size_t)n;
-    if (j->len > j->cap) j->len = j->cap;
+    if (n < 0 || (size_t)n >= j->cap - j->len) {
+        j->failed = true;
+        return;
+    }
+    j->len += (size_t)n;
 }
 
 static void jb_raw(jbuf_t *j, const char *s, size_t n) {
-    if (n > j->cap - j->len) n = j->cap - j->len;
+    if (j->failed) return;
+    if (n > j->cap - j->len) {
+        j->failed = true;
+        return;
+    }
     memcpy(j->buf + j->len, s, n);
     j->len += n;
 }
@@ -95,15 +103,8 @@ static bool jb_init(jbuf_t *j, size_t cap) {
     j->buf = malloc(cap);
     j->cap = cap;
     j->len = 0;
+    j->failed = false;
     return j->buf != NULL;
-}
-
-static void respond_json(http_response_t *r, jbuf_t *j) {
-    r->status = 200;
-    r->content_type = "application/json";
-    r->body = (const uint8_t *)j->buf;
-    r->body_len = j->len;
-    r->body_owned = true;
 }
 
 static void respond_text(http_response_t *r, int status, const char *text) {
@@ -111,6 +112,19 @@ static void respond_text(http_response_t *r, int status, const char *text) {
     r->content_type = "text/plain";
     r->body = (const uint8_t *)text;
     r->body_len = strlen(text);
+    r->body_owned = false;
+}
+
+static void respond_json(http_response_t *r, jbuf_t *j) {
+    if (j->failed) {
+        free(j->buf);
+        return respond_text(r, 500, "JSON response too large");
+    }
+    r->status = 200;
+    r->content_type = "application/json";
+    r->body = (const uint8_t *)j->buf;
+    r->body_len = j->len;
+    r->body_owned = true;
 }
 
 static void addr_str(char *out, const uint8_t a[6]) {
@@ -228,83 +242,81 @@ static void api_status(http_response_t *r) {
 // ---------------------------------------------------------------------------
 // GET /api/settings
 // ---------------------------------------------------------------------------
-static void api_settings_get(http_response_t *r) {
-    jbuf_t j;
-    if (!jb_init(&j, 24576)) return respond_text(r, 500, "oom");
+static void build_settings_json(jbuf_t *j) {
     const settings_t *s = &g_settings;
     // Every mode's output names (null: the mode lacks it), then per
     // controller type every mode's map, its defaults and the mode shortcut
     // buttons, so the page can switch between them before saving. Switch
     // Pro maps are out_button_t, the others gp_out_t.
-    jb_printf(&j, "{\"modes\":[");
+    jb_printf(j, "{\"modes\":[");
     for (int m = 0; m < USB_MODE_COUNT; m++) {
         bool sw = m == USB_MODE_SWITCH_PRO;
-        jb_printf(&j, "%s{\"family\":\"%s\",\"outputs\":[", m ? "," : "", sw ? "switch" : "gp");
+        jb_printf(j, "%s{\"family\":\"%s\",\"outputs\":[", m ? "," : "", sw ? "switch" : "gp");
         int n_out = sw ? OUT_COUNT : GP_COUNT;
         for (int i = 0; i < n_out; i++) {
-            jb_printf(&j, "%s", i ? "," : "");
+            jb_printf(j, "%s", i ? "," : "");
             const char *name = sw ? out_button_name((out_button_t)i) : usb_mode_output_name((usb_mode_t)m, (gp_out_t)i);
-            if (name) jb_str(&j, name);
-            else jb_printf(&j, "null");
+            if (name) jb_str(j, name);
+            else jb_printf(j, "null");
         }
-        jb_printf(&j, "]}");
+        jb_printf(j, "]}");
     }
     // Per controller type: its profiles, one per button in mode_slot_t order
     // (A, B, X, Y, Up, Down, Left, Right; null: none), the one in use and
     // every mode's default map.
     // Profiles carry the SInput button-label preference and Joy-Con 2 mouse
     // fields (prof_ keys take them; see parse_profile()).
-    jb_printf(&j, "],\"ctrl_type\":%u,\"last_ctrl\":%u,\"profile_max\":%d,\"profile_mouse\":true,\"profile_controls\":true,\"profile_gyro_mouse\":true,\"profile_sinput_labels\":true,\"types\":[",
+    jb_printf(j, "],\"ctrl_type\":%u,\"last_ctrl\":%u,\"profile_max\":%d,\"profile_mouse\":true,\"profile_controls\":true,\"profile_gyro_mouse\":true,\"profile_sinput_labels\":true,\"types\":[",
               s2_link_ctrl_type(), s->last_ctrl, PROFILE_MAX);
     for (int t = 0; t < CTRL_TYPE_COUNT; t++) {
         const ctrl_profiles_t *c = settings_profiles(s, (ctrl_type_t)t);
-        jb_printf(&j, "%s{\"name\":", t ? "," : "");
-        jb_str(&j, ctrl_type_name((ctrl_type_t)t));
+        jb_printf(j, "%s{\"name\":", t ? "," : "");
+        jb_str(j, ctrl_type_name((ctrl_type_t)t));
         // numbered: no shortcut buttons (a single Joy-Con 2), profiles 1..8.
-        jb_printf(&j, ",\"numbered\":%s,\"active\":%u,\"profiles\":[",
+        jb_printf(j, ",\"numbered\":%s,\"active\":%u,\"profiles\":[",
                   profiles_on_buttons((ctrl_type_t)t) ? "false" : "true", c->active);
         for (int i = 0; i < PROFILE_MAX; i++) {
             const profile_t *p = &c->p[i];
-            jb_printf(&j, "%s", i ? "," : "");
+            jb_printf(j, "%s", i ? "," : "");
             if (!p->used) {
-                jb_printf(&j, "null");
+                jb_printf(j, "null");
                 continue;
             }
-            jb_printf(&j, "{\"name\":");
-            jb_str(&j, p->name);
-            jb_printf(&j, ",\"mode\":%u,\"deadzone\":%u,\"outer\":%u,\"swap\":%u,\"threshold\":%u,\"rumble\":%u,"
+            jb_printf(j, "{\"name\":");
+            jb_str(j, p->name);
+            jb_printf(j, ",\"mode\":%u,\"deadzone\":%u,\"outer\":%u,\"swap\":%u,\"threshold\":%u,\"rumble\":%u,"
                           "\"deadzone_right\":%u,\"gyro_side\":%u,\"strength\":%u,\"mouse\":%u,\"mouse_speed\":%u,\"mouse_flags\":%u,\"rumble_style\":%u,\"rumble_frequency\":%u,\"impulse_flags\":%u,\"impulse_strength\":%u,\"impulse_frequency\":%u,\"sinput_xbox_labels\":%u,\"map\":",
                       p->usb_mode, p->stick_deadzone_pct, p->stick_outer_pct, p->swap_sticks, p->trigger_threshold,
                       p->rumble_enabled, p->stick_deadzone_right_pct, p->joycon_gyro_side, p->rumble_strength_pct, p->mouse_src, p->mouse_speed_pct, p->mouse_flags,
                       p->rumble_style, p->rumble_frequency, p->impulse_flags, p->impulse_strength, p->impulse_frequency, p->sinput_xbox_labels);
-            jb_u8_list(&j, p->map, IN_COUNT);
-            // The gyro mouse: Joy-Con 2 types only (keeps the reply in its
-            // buffer); the combinations are in_button_t bits.
+            jb_u8_list(j, p->map, IN_COUNT);
+            // The gyro mouse: Joy-Con 2 types only; the combinations are
+            // in_button_t bits.
             if (ctrl_is_joycon((ctrl_type_t)t)) {
-                jb_printf(&j, ",\"gyro_mouse\":%u,\"gyro_mouse_speed\":%u,\"gyro_mouse_flags\":%u,\"gyro_mouse_toggle\":%lu,"
+                jb_printf(j, ",\"gyro_mouse\":%u,\"gyro_mouse_speed\":%u,\"gyro_mouse_flags\":%u,\"gyro_mouse_toggle\":%lu,"
                               "\"gyro_mouse_recenter\":%lu",
                           p->gyro_mouse, p->gyro_mouse_speed_pct, p->gyro_mouse_flags,
                           (unsigned long)settings_combo_get(p->gyro_mouse_toggle),
                           (unsigned long)settings_combo_get(p->gyro_mouse_recenter));
             }
-            jb_printf(&j, "}");
+            jb_printf(j, "}");
         }
-        jb_printf(&j, "],\"defaults\":[");
+        jb_printf(j, "],\"defaults\":[");
         for (int m = 0; m < USB_MODE_COUNT; m++) {
             profile_t d;
             settings_default_profile_for((ctrl_type_t)t, (usb_mode_t)m, &d);
-            if (m) jb_raw(&j, ",", 1);
-            jb_u8_list(&j, d.map, IN_COUNT);
+            if (m) jb_raw(j, ",", 1);
+            jb_u8_list(j, d.map, IN_COUNT);
         }
-        jb_printf(&j, "]}");
+        jb_printf(j, "]}");
     }
-    jb_printf(&j, "]");
-    jb_printf(&j, ",\"inputs\":[");
+    jb_printf(j, "]");
+    jb_printf(j, ",\"inputs\":[");
     for (int i = 0; i < IN_COUNT; i++) {
-        jb_printf(&j, "%s", i ? "," : "");
-        jb_str(&j, in_button_name((in_button_t)i));
+        jb_printf(j, "%s", i ? "," : "");
+        jb_str(j, in_button_name((in_button_t)i));
     }
-    jb_printf(&j,
+    jb_printf(j,
               "],\"gyro_enabled\":%u,\"gyro_range\":%u,\"gyro_scale\":%u,\"accel_scale\":%u,"
               "\"gyro_bias\":[%d,%d,%d],"
               "\"rumble_freq_mode\":%u,\"rumble_freq_slope\":%u,"
@@ -317,8 +329,8 @@ static void api_settings_get(http_response_t *r) {
               s->rumble_freq_slope, s->usb_report_interval_ms,
               s->led_follow_host, !s->quick_remap_off, s->usb_remote_wakeup, s->webusb_enabled, s->hotkey_enabled,
               s->wifi_autostart, s->wifi_channel);
-    jb_str(&j, s->wifi_ssid);
-    jb_printf(&j, ",\"wifi_has_pass\":%s,\"ble_tx_power\":%u,\"idle_disconnect\":%u,\"idle_minutes\":%u,"
+    jb_str(j, s->wifi_ssid);
+    jb_printf(j, ",\"wifi_has_pass\":%s,\"ble_tx_power\":%u,\"idle_disconnect\":%u,\"idle_minutes\":%u,"
                   "\"pair_button\":%u,\"joycon_single\":%u,\"sync_button\":%s,"
                   "\"decky_options\":%u,\"decky_outputs\":{\"switch\":[%d],\"gp\":[%d]},"
                   "\"headset_audio\":%s,\"headset_audio_on\":%u,\"audio_mode\":%u,\"mic_test\":%s}",
@@ -326,6 +338,13 @@ static void api_settings_get(http_response_t *r) {
               s->pair_button, s->joycon_single, platform_has_sync_button() ? "true" : "false",
               s->decky_options, OUT_DECKY_QAM, GP_DECKY_QAM, platform_has_headset_audio() ? "true" : "false",
               !s->headset_audio_off, s->headset_low_latency, mic_test_supported() ? "true" : "false");
+}
+
+static void api_settings_get(http_response_t *r) {
+    jbuf_t j;
+    // Keep the existing RAM budget; oversized replies fail explicitly.
+    if (!jb_init(&j, 24576)) return respond_text(r, 500, "oom");
+    build_settings_json(&j);
     respond_json(r, &j);
 }
 
