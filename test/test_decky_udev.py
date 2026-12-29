@@ -82,12 +82,14 @@ class UdevTests(unittest.TestCase):
             plugin.wakeup_for = None
             plugin._json = AsyncMock(return_value={"usb_wakeup": 0})
             with patch.object(self.backend, "SYS_DEVICES", devices):
-                asyncio.run(plugin._apply_wakeup())
+                asyncio.run(plugin._apply_wakeup({}))
                 # Off: only the dongle, not the hub or controller it shares.
                 self.assertEqual(self.backend._read(os.path.join(dongle, "power", "wakeup")), "disabled")
                 self.assertEqual(self.backend._read(os.path.join(hub, "power", "wakeup")), "enabled")
-                plugin._json = AsyncMock(return_value={"usb_wakeup": 1})
-                asyncio.run(plugin._apply_wakeup())
+                # Current firmware: in the status, without asking for the settings.
+                plugin._json = AsyncMock()
+                asyncio.run(plugin._apply_wakeup({"usb_wakeup": 1}))
+                plugin._json.assert_not_awaited()
                 self.assertEqual(self.backend._read(os.path.join(dongle, "power", "wakeup")), "enabled")
 
 

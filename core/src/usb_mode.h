@@ -44,8 +44,6 @@ bool usb_mode_has_mouse(void);
 // interface (usb_ns2_cmd_interface_desc()), and the configuration interface
 // comes after it.
 bool usb_mode_has_cmd_interface(void);
-// False for vendor-class modes (Xbox 360).
-bool usb_mode_is_hid(void);
 // Name of a generic output in mode `m`, NULL if the mode doesn't have it.
 const char *usb_mode_output_name(usb_mode_t m, gp_out_t g);
 

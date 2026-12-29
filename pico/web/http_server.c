@@ -86,6 +86,20 @@ static void conn_pump(conn_t *c) {
     tcp_output(pcb);
 }
 
+static void send_response(conn_t *c) {
+    c->responded = true;
+    wifi_ap_touch();
+
+    if (!c->resp.content_type) c->resp.content_type = "text/plain";
+    c->hdr_len = (size_t)snprintf(c->hdr, sizeof c->hdr,
+                                  "HTTP/1.0 %d %s\r\nContent-Type: %s\r\nContent-Length: %u\r\n"
+                                  "Cache-Control: no-store\r\nConnection: close\r\n%s\r\n",
+                                  c->resp.status, status_text(c->resp.status), c->resp.content_type,
+                                  (unsigned)c->resp.body_len, c->resp.extra_headers ? c->resp.extra_headers : "");
+    if (c->hdr_len >= sizeof c->hdr) c->hdr_len = sizeof c->hdr - 1;
+    conn_pump(c);
+}
+
 static void handle_request(conn_t *c) {
     char *hdr_end = strstr(c->rx, "\r\n\r\n");
     if (!hdr_end) return;
@@ -128,17 +142,7 @@ static void handle_request(conn_t *c) {
             web_api_handle(&req, &c->resp);
         }
     }
-    c->responded = true;
-    wifi_ap_touch();
-
-    if (!c->resp.content_type) c->resp.content_type = "text/plain";
-    c->hdr_len = (size_t)snprintf(c->hdr, sizeof c->hdr,
-                                  "HTTP/1.0 %d %s\r\nContent-Type: %s\r\nContent-Length: %u\r\n"
-                                  "Cache-Control: no-store\r\nConnection: close\r\n%s\r\n",
-                                  c->resp.status, status_text(c->resp.status), c->resp.content_type,
-                                  (unsigned)c->resp.body_len, c->resp.extra_headers ? c->resp.extra_headers : "");
-    if (c->hdr_len >= sizeof c->hdr) c->hdr_len = sizeof c->hdr - 1;
-    conn_pump(c);
+    send_response(c);
 }
 
 static err_t on_sent(void *arg, struct tcp_pcb *pcb, u16_t len) {
@@ -176,7 +180,7 @@ static err_t on_recv(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err) 
             c->rx[RX_MAX] = 0;
             memset(&c->resp, 0, sizeof c->resp);
             c->resp.status = 413;
-            c->responded = true;
+            send_response(c);
         }
     }
     tcp_recved(pcb, p->tot_len);

@@ -30,7 +30,6 @@
 #include "webusb.h"
 
 #define SUSPEND_DISCONNECT_MS 30000
-#define COMBO_HOLD_MS         3000
 
 static uint32_t s_raw_buttons;
 static bool s_usb_reconnect;
@@ -38,10 +37,6 @@ static bool s_usb_reconnect_waiting;
 static uint32_t s_usb_reconnect_at;
 static int s_reboot;   // 0 none, 1 normal, 2 bootloader
 static uint32_t s_reboot_at;
-
-uint32_t app_raw_buttons(void) {
-    return s_raw_buttons;
-}
 
 static uint32_t s_decky_qam;
 
@@ -149,11 +144,11 @@ void s2_link_hook_connection_changed(bool connected) {
 
 void s2_link_hook_controller_colors(const uint8_t rgb[12]) {
     // All-0xFF / all-zero means "not programmed"; keep our defaults then.
-    bool valid = false;
-    for (int i = 0; i < 12; i++) {
-        if (rgb[i] != 0xFF && rgb[i] != 0x00) valid = true;
+    bool blank = rgb[0] == 0xFF || rgb[0] == 0x00;
+    for (int i = 1; i < 12; i++) {
+        if (rgb[i] != rgb[0]) blank = false;
     }
-    if (valid) procon_set_colors(rgb);
+    if (!blank) procon_set_colors(rgb);
 }
 
 // ---------------------------------------------------------------------------

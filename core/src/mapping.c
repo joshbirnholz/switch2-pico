@@ -243,14 +243,6 @@ uint32_t mapping_buttons_except(const settings_t *s, const mapping_ctx_t *ctx, c
 }
 
 static void stick_scaled(uint8_t deadzone_pct, uint8_t outer_pct, const s2_stick_cal_t *cal, const uint16_t raw[2],
-                         uint16_t out[2]);
-
-void mapping_stick(const settings_t *s, const s2_stick_cal_t *cal, const uint16_t raw[2], uint16_t out[2]) {
-    ctrl_tuning_t t = settings_tuning(s, CTRL_PRO);
-    stick_scaled(t.deadzone, t.outer, cal, raw, out);
-}
-
-static void stick_scaled(uint8_t deadzone_pct, uint8_t outer_pct, const s2_stick_cal_t *cal, const uint16_t raw[2],
                          uint16_t out[2]) {
     float x = s2_stick_axis(cal, 0, raw[0]);
     float y = s2_stick_axis(cal, 1, raw[1]);

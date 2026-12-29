@@ -11,8 +11,6 @@ void headset_audio_init(void);
 // Main loop: turns the controller's stream on while the host streams (and
 // for a while after), through s2_link_set_headset_audio().
 void headset_audio_task(void);
-// Last libopus error on core 1 (0: none), for the log.
-int headset_audio_encoder_error(void);
 
 // From the USB stack (core 0): the host opened or closed its stream, and
 // (in the USB interrupt) `samples` 48 kHz stereo samples it sent, one word

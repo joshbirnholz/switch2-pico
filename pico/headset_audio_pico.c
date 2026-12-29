@@ -228,10 +228,6 @@ static uint32_t core1_stack_used(void) {
     return (uint32_t)(CORE1_STACK_BYTES - i * 4);
 }
 
-int headset_audio_encoder_error(void) {
-    return s_encoder_error;
-}
-
 void __not_in_flash_func(headset_audio_pcm)(const volatile uint32_t *lr, uint32_t samples) {
     uint32_t w = s_w, r = s_r;
     s_usb_in += samples;
