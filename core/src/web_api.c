@@ -57,17 +57,40 @@ static void jb_printf(jbuf_t *j, const char *fmt, ...) {
     if (j->len > j->cap) j->len = j->cap;
 }
 
-static void jb_str(jbuf_t *j, const char *s) {
-    jb_printf(j, "\"");
-    for (; *s; s++) {
-        unsigned char ch = (unsigned char)*s;
-        if (ch == '"' || ch == '\\') jb_printf(j, "\\%c", ch);
-        else if (ch < 0x20) jb_printf(j, "\\u%04x", ch);
-        else jb_printf(j, "%c", ch);
-    }
-    jb_printf(j, "\"");
+static void jb_raw(jbuf_t *j, const char *s, size_t n) {
+    if (n > j->cap - j->len) n = j->cap - j->len;
+    memcpy(j->buf + j->len, s, n);
+    j->len += n;
 }
-
+static void jb_str(jbuf_t *j, const char *s) {
+    jb_raw(j, "\"", 1);
+    while (*s) {
+        size_t n = 0;   // up to the next character to escape
+        while ((unsigned char)s[n] >= 0x20 && s[n] != '"' && s[n] != '\\') n++;
+        jb_raw(j, s, n);
+        s += n;
+        if (!*s) break;
+        if (*s == '"' || *s == '\\') jb_printf(j, "\\%c", *s);
+        else jb_printf(j, "\\u%04x", (unsigned char)*s);
+        s++;
+    }
+    jb_raw(j, "\"", 1);
+}
+// "[1,2,...]". The settings reply has about 1500 of these numbers, so they
+// don't go through vsnprintf: the reply is built on the main loop.
+static void jb_u8_list(jbuf_t *j, const uint8_t *v, size_t n) {
+    jb_raw(j, "[", 1);
+    for (size_t i = 0; i < n; i++) {
+        char d[4];
+        size_t k = sizeof d;
+        unsigned x = v[i];
+        do d[--k] = (char)('0' + x % 10);
+        while (x /= 10);
+        if (i) d[--k] = ',';
+        jb_raw(j, d + k, sizeof d - k);
+    }
+    jb_raw(j, "]", 1);
+}
 static bool jb_init(jbuf_t *j, size_t cap) {
     j->buf = malloc(cap);
     j->cap = cap;
@@ -250,12 +273,11 @@ static void api_settings_get(http_response_t *r) {
             jb_printf(&j, "{\"name\":");
             jb_str(&j, p->name);
             jb_printf(&j, ",\"mode\":%u,\"deadzone\":%u,\"outer\":%u,\"swap\":%u,\"threshold\":%u,\"rumble\":%u,"
-                          "\"deadzone_right\":%u,\"gyro_side\":%u,\"strength\":%u,\"mouse\":%u,\"mouse_speed\":%u,\"mouse_flags\":%u,\"rumble_style\":%u,\"rumble_frequency\":%u,\"impulse_flags\":%u,\"impulse_strength\":%u,\"impulse_frequency\":%u,\"sinput_xbox_labels\":%u,\"map\":[",
+                          "\"deadzone_right\":%u,\"gyro_side\":%u,\"strength\":%u,\"mouse\":%u,\"mouse_speed\":%u,\"mouse_flags\":%u,\"rumble_style\":%u,\"rumble_frequency\":%u,\"impulse_flags\":%u,\"impulse_strength\":%u,\"impulse_frequency\":%u,\"sinput_xbox_labels\":%u,\"map\":",
                       p->usb_mode, p->stick_deadzone_pct, p->stick_outer_pct, p->swap_sticks, p->trigger_threshold,
                       p->rumble_enabled, p->stick_deadzone_right_pct, p->joycon_gyro_side, p->rumble_strength_pct, p->mouse_src, p->mouse_speed_pct, p->mouse_flags,
                       p->rumble_style, p->rumble_frequency, p->impulse_flags, p->impulse_strength, p->impulse_frequency, p->sinput_xbox_labels);
-            for (int k = 0; k < IN_COUNT; k++) jb_printf(&j, "%s%u", k ? "," : "", p->map[k]);
-            jb_printf(&j, "]");
+            jb_u8_list(&j, p->map, IN_COUNT);
             // The gyro mouse: Joy-Con 2 types only (keeps the reply in its
             // buffer); the combinations are in_button_t bits.
             if (ctrl_is_joycon((ctrl_type_t)t)) {
@@ -271,9 +293,8 @@ static void api_settings_get(http_response_t *r) {
         for (int m = 0; m < USB_MODE_COUNT; m++) {
             profile_t d;
             settings_default_profile_for((ctrl_type_t)t, (usb_mode_t)m, &d);
-            jb_printf(&j, "%s[", m ? "," : "");
-            for (int k = 0; k < IN_COUNT; k++) jb_printf(&j, "%s%u", k ? "," : "", d.map[k]);
-            jb_printf(&j, "]");
+            if (m) jb_raw(&j, ",", 1);
+            jb_u8_list(&j, d.map, IN_COUNT);
         }
         jb_printf(&j, "]}");
     }
