@@ -84,10 +84,6 @@ bool usb_mode_has_cmd_interface(void) {
     return usb_mode_active() == USB_MODE_SWITCH2_PRO && !s_config_only;
 }
 
-bool usb_mode_is_hid(void) {
-    return usb_mode_active() != USB_MODE_XBOX360;
-}
-
 // ---------------------------------------------------------------------------
 // Output names of the generic (non-Switch) modes; NULL = not in this mode.
 // ---------------------------------------------------------------------------

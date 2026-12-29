@@ -30,7 +30,6 @@
 #include "webusb.h"
 
 #define SUSPEND_DISCONNECT_MS 30000
-#define COMBO_HOLD_MS         3000
 
 static uint32_t s_raw_buttons;
 static bool s_usb_reconnect;
@@ -38,10 +37,6 @@ static bool s_usb_reconnect_waiting;
 static uint32_t s_usb_reconnect_at;
 static int s_reboot;   // 0 none, 1 normal, 2 bootloader
 static uint32_t s_reboot_at;
-
-uint32_t app_raw_buttons(void) {
-    return s_raw_buttons;
-}
 
 static uint32_t s_decky_qam;
 

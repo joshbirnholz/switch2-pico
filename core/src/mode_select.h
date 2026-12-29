@@ -46,9 +46,6 @@ static inline bool mode_select_for(ctrl_type_t t) {
 void mode_select_init(mode_select_t *m);
 // True if any button has a profile assigned (otherwise the shortcut is off).
 bool mode_select_enabled(const uint8_t slots[MODE_SLOT_COUNT]);
-// Raw Switch 2 button bit of a slot.
-uint32_t mode_select_slot_bit(mode_slot_t slot);
-const char *mode_select_slot_name(mode_slot_t slot);
 // Call with every new button state (and periodically, for the timeout).
 mode_select_event_t mode_select_update(mode_select_t *m, const uint8_t slots[MODE_SLOT_COUNT], uint32_t raw,
                                        uint32_t now_ms, uint8_t *chosen);

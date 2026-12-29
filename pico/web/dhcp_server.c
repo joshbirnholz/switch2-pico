@@ -15,7 +15,6 @@
 
 #define DHCP_OP_REQUEST 1
 #define DHCP_OP_REPLY 2
-#define DHCP_MAGIC 0x63825363u
 
 #define OPT_PAD 0
 #define OPT_SUBNET_MASK 1

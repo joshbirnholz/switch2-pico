@@ -270,10 +270,3 @@ float s2_stick_axis(const s2_stick_cal_t *cal, int axis, uint16_t raw) {
     if (v < -1.0f) v = -1.0f;
     return v;
 }
-
-uint8_t s2_led_pattern_for_player(int player) {
-    static const uint8_t pattern[8] = {0x01, 0x03, 0x07, 0x0F, 0x09, 0x05, 0x0D, 0x06};
-    if (player < 1) player = 1;
-    if (player > 8) player = 8;
-    return pattern[player - 1];
-}

@@ -11,8 +11,6 @@ static const uint32_t SLOT_BITS[MODE_SLOT_COUNT] = {
     [MODE_SLOT_LEFT] = S2_BTN_LEFT, [MODE_SLOT_RIGHT] = S2_BTN_RIGHT,
 };
 
-static const char *const SLOT_NAMES[MODE_SLOT_COUNT] = {"A", "B", "X", "Y", "Up", "Down", "Left", "Right"};
-
 // Declared in settings.h (settings_defaults() uses it).
 void settings_default_mode_slots(uint8_t slots[MODE_SLOT_COUNT]) {
     for (int i = 0; i < MODE_SLOT_COUNT; i++) slots[i] = MODE_SLOT_EMPTY;
@@ -36,14 +34,6 @@ bool mode_select_enabled(const uint8_t slots[MODE_SLOT_COUNT]) {
         if (slots[i] != MODE_SLOT_EMPTY && slots[i] <= PROFILE_MAX) return true;
     }
     return false;
-}
-
-uint32_t mode_select_slot_bit(mode_slot_t slot) {
-    return slot < MODE_SLOT_COUNT ? SLOT_BITS[slot] : 0;
-}
-
-const char *mode_select_slot_name(mode_slot_t slot) {
-    return slot < MODE_SLOT_COUNT ? SLOT_NAMES[slot] : "?";
 }
 
 void mode_select_cancel(mode_select_t *m) {

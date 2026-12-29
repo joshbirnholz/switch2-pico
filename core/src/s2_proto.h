@@ -288,9 +288,6 @@ void s2_default_stick_cal(s2_stick_cal_t *out);
 // Normalise a raw axis to -1..+1 using the calibration.
 float s2_stick_axis(const s2_stick_cal_t *cal, int axis, uint16_t raw);
 
-// Player LED bit patterns (as used by the Switch) for players 1..8.
-uint8_t s2_led_pattern_for_player(int player);
-
 // Unpack two packed 12-bit values.
 void s2_unpack12(const uint8_t b[3], uint16_t *a, uint16_t *c);
 
